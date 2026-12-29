@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { Remote } from './roon.mjs';
+import { SleepTimers } from './sleep.mjs';
+import { Remote,capabilities } from './roon.mjs';
 
 // Keep the transport in memory. No local player or saved credentials are used.
 function fixture() {
@@ -49,4 +50,112 @@ test('a timeout never replays a command', async () => {
   remote.receive('MOO/1 COMPLETE Success\nRequest-Id: 1\n\n');
   assert.equal(remote.pending.size,0);
   assert.equal(packets.length,1);
+});
+
+
+
+function zoneFixture() {
+  const {remote,packets}=fixture();
+  const zone={zone_id:'z',is_seek_allowed:true,is_pause_allowed:true,state:'playing',
+    now_playing:{length:93,three_line:{line1:'Short track'}},
+    outputs:[{output_id:'headphones'}],settings:{shuffle:false,loop:'disabled'}};
+  remote.status='ready';remote.zones=[zone];
+  return {remote,zone,packets};
+}
+
+test('seek uses absolute seconds and rejects a changed song, unknown length or out of range',async()=>{
+  const {remote,zone,packets}=zoneFixture();
+  const {track}=capabilities(zone);
+  for(const value of [-1,93,94,0.1,'10',null])await assert.rejects(remote.control('z','seek',value,track));
+  await assert.rejects(remote.control('z','seek',40,'other'));
+  zone.is_seek_allowed=false;
+  await assert.rejects(remote.control('z','seek',40,track));
+  zone.is_seek_allowed=true;
+  const cmd=remote.control('z','seek',0,track);
+  assert.equal(packets.length,1);
+  assert.deepEqual(JSON.parse(packets[0].split('\n\n')[1]),{zone_or_output_id:'z',seconds:0,how:'absolute'});
+  remote.receive('MOO/1 COMPLETE Success\nRequest-Id: 1\n\n');
+  await cmd;
+  zone.now_playing.length=undefined;
+  assert.equal(capabilities(zone).seekable,false);
+});
+
+test('settings forward only one validated property at a time',async()=>{
+  const {remote,packets}=zoneFixture();
+  for(const [a,v] of [['loop','loop_one'],['loop','disabled'],['loop','loop'],['shuffle',true],['shuffle',false]]){
+    const cmd=remote.control('z',a,v);
+    assert.match(packets.at(-1),/change_settings/);
+    assert.deepEqual(JSON.parse(packets.at(-1).split('\n\n')[1]),{zone_or_output_id:'z',[a]:v});
+    remote.receive('MOO/1 COMPLETE Success\nRequest-Id: '+packets.length+'\n\n');
+    await cmd;
+  }
+  await assert.rejects(remote.control('z','loop','next'));
+  await assert.rejects(remote.control('z','shuffle','false'));
+  await assert.rejects(remote.control('z','auto_radio',true));
+  assert.equal(packets.length,5);
+});
+
+test('queue reads share one subscription, strip unused fields and unsubscribe',async()=>{
+  const {remote,packets}=zoneFixture();
+  const q=remote.queue('z');
+  assert.equal(q,remote.queue('z'));
+  remote.receive('MOO/1 CONTINUE Subscribed\nRequest-Id: 1\n\n'+JSON.stringify({
+    items:[{queue_item_id:17,length:40,two_line:{line1:'A',line2:'B'},image_key:'private'}]
+  }));
+  assert.deepEqual(await q,[{id:17,length:40,title:'A',artist:'B'}]);
+  assert.match(packets[1],/unsubscribe_queue/);
+  assert.deepEqual(JSON.parse(packets[1].split('\n\n')[1]),{subscription_key:1});
+  remote.receive('MOO/1 COMPLETE Success\nRequest-Id: 2\n\n');
+  assert.equal(remote.queues.size,0);
+  assert.equal(remote.pending.size,0);
+});
+
+test('a stale queue entry cannot start playback',async()=>{
+  const {remote,packets}=zoneFixture();
+  remote.queue=async()=>[{id:42}];
+  await assert.rejects(remote.control('z','playFrom',41));
+  await assert.rejects(remote.control('z','playFrom','42'));
+  assert.equal(packets.length,0);
+  const result=remote.control('z','playFrom',42);
+  await Promise.resolve();
+  assert.match(packets[0],/play_from_here/);
+  remote.receive('MOO/1 COMPLETE Success\nRequest-Id: 1\n\n');
+  await result;
+});
+
+test('sleep timer pauses once on the PC, and never bypasses pause availability',async()=>{
+  const {remote,zone}=zoneFixture();
+  const timers=new SleepTimers(),calls=[];
+  remote.control=async(...args)=>calls.push(args);
+  for(const value of [-1,1.25,721,'15',null,NaN,Infinity])assert.throws(()=>timers.set(zone,value));
+  for(const minutes of [1,20,87,719,720]){
+    timers.set(zone,minutes,0);
+    assert.equal(timers.remaining(zone,0),minutes*60);
+  }
+  timers.set(zone,15,0);
+  await timers.check(remote,899000);
+  assert.equal(timers.remaining(zone,899000),1);
+  assert.equal(calls.length,0);
+  await timers.check(remote,901000);
+  await timers.check(remote,902000);
+  assert.deepEqual(calls,[['z','pause']]);
+  assert.equal(timers.remaining(zone,902000),0);
+});
+
+test('cancel, power resume, disconnect, changed device and paused zones never send playback commands',async()=>{
+  for(const scenario of ['cancel','late','missing','offline','regroup','paused','blocked']){
+    const {remote,zone}=zoneFixture();
+    const timers=new SleepTimers(),calls=[];
+    remote.control=async(...args)=>calls.push(args);
+    timers.set(zone,15,0);
+    if(scenario==='cancel')timers.set(zone,0);
+    if(scenario==='missing')remote.zones=[];
+    if(scenario==='offline')remote.status='offline';
+    if(scenario==='regroup')zone.outputs[0].output_id='speaker';
+    if(scenario==='paused')zone.state='paused';
+    if(scenario==='blocked')zone.is_pause_allowed=false;
+    await timers.check(remote,scenario==='late'?940000:900100);
+    assert.equal(timers.entries.size,0,scenario);
+    assert.equal(calls.length,0,scenario);
+  }
 });

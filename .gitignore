@@ -1,0 +1,10 @@
+.local/
+bedside.json
+.env
+.env.*
+*.log
+*.png
+*.jpg
+*.jpeg
+__pycache__/
+node_modules/

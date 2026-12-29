@@ -1,0 +1,256 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#1b242f">
+<title>Bedside · Roon 遥控</title>
+<style>
+*{box-sizing:border-box}
+:root{color-scheme:dark;--fog:#39465b;--ink:#0a0b0e;--muted:#ffffffb5;--accent:#9fe6bc}
+body{margin:0;min-height:100svh;background:var(--ink);color:#fafafa;font:16px/1.4 "Helvetica Neue","Segoe UI","PingFang SC","Microsoft YaHei",sans-serif}
+body:before,.haze,.shade{position:fixed;inset:0;pointer-events:none;z-index:-1}
+body:before{content:"";background:linear-gradient(167deg,var(--fog),#12151b 85%);transition:background .7s}
+.haze{height:75vh;background:var(--cover) center/cover;opacity:.5;filter:blur(55px) saturate(1.8);transform:scale(1.12)}
+.shade{background:linear-gradient(180deg,#08080e44,#0a0a121a 28%,#090a0ed1 70%,#08090c 100%)}
+body.night .shade{background:#07080ae6}body.night .art{filter:brightness(.54)}body.night main{color:#dcd8ce}
+button,select,input{font:inherit;color:inherit;-webkit-tap-highlight-color:transparent}
+button{padding:0;border:0;background:none;display:grid;place-items:center;cursor:pointer;touch-action:manipulation;transition:transform .15s,opacity .2s}
+button:active:not(:disabled){transform:scale(.92)}button:disabled{opacity:.35}
+svg{width:24px;height:24px;fill:currentColor;display:block;flex-shrink:0}
+.line{fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+main{width:min(100%,476px);min-height:100svh;margin:auto;padding:max(14px,env(safe-area-inset-top)) clamp(24px,7vw,36px) max(18px,env(safe-area-inset-bottom));display:flex;flex-direction:column;justify-content:space-between;gap:16px}
+header,.brand,.meta,footer,.times,nav,.device,.signal{display:flex;align-items:center}
+header,footer,nav,.meta,.times{justify-content:space-between}
+.brand{font-size:21px;letter-spacing:-.85px;gap:9px;font-weight:700}
+.brand svg{width:26px;height:26px}
+#night,#more,#dismiss{width:44px;height:44px;border-radius:50%;background:#ffffff14;flex-shrink:0}
+#night[aria-pressed=true]{background:#f6d5a5;color:#222}
+.art{position:relative;overflow:hidden;width:min(100%,45svh);aspect-ratio:1;align-self:center;border-radius:15px;background:#232935;box-shadow:0 24px 50px -14px #000a,0 4px 12px #0002;transition:filter .25s}
+.art img,.art>svg{position:absolute;width:100%;height:100%;inset:0;object-fit:contain}
+.art img:not([src]),.art.loaded>svg{display:none}
+.art:after{content:"";position:absolute;inset:0;border-radius:inherit;box-shadow:inset 0 0 0 1px #ffffff12}
+.player{width:100%}.meta{gap:14px;margin:5px 0 23px}
+.copy{min-width:0}
+h1,h2,p{margin:0}
+h1{font-size:clamp(25px,7.4vw,34px);line-height:1.18;font-weight:720;letter-spacing:-.8px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
+#artist{font-weight:450;color:var(--muted);font-size:clamp(18px,4.9vw,22px);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin-top:5px}
+progress{appearance:none;border:0;display:block;width:100%;border-radius:8px;height:5px;background:#ffffff30}
+progress::-webkit-progress-bar{background:transparent}
+progress::-webkit-progress-value{background:#f5f5f5;border-radius:8px;transition:width .4s linear}
+progress::-moz-progress-bar{background:white;border-radius:8px}
+.times{font-size:14px;font-weight:500;font-variant-numeric:tabular-nums;color:var(--muted);margin-top:8px}
+nav{margin:clamp(12px,3.2svh,32px) auto 0;width:min(100%,350px)}
+nav button{width:26%;height:80px;border-radius:50%}
+nav svg{width:40px;height:40px}
+#toggle{background:#fafafa;color:#111216;height:auto;width:clamp(74px,22vw,92px);aspect-ratio:1;box-shadow:0 5px 16px #08081026}
+.night #toggle{background:#dfdacf}
+#toggle svg{width:49%;height:49%}
+#note{position:fixed;bottom:85px;left:50%;transform:translateX(-50%);background:#343438;padding:12px 16px;white-space:nowrap;font-size:14px;border-radius:20px}
+#note:empty{display:none}
+footer{gap:10px;min-height:52px;border-top:1px solid #ffffff1c;padding-top:10px}
+.device{min-width:0;position:relative;height:46px;gap:9px;color:var(--accent);font-weight:600}
+#output{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.device select{position:absolute;opacity:0;inset:0;width:100%;cursor:pointer}.device:focus-within{outline:2px solid}
+.device svg:last-of-type{width:16px}
+.signal{font-size:13px;color:var(--muted);gap:6px;white-space:nowrap}
+.signal:before{content:"";width:7px;height:7px;background:#e4bd89;border-radius:50%}.signal.ok:before{background:var(--accent)}
+dialog{background:#1d2027;color:white;width:min(90vw,412px);border:1px solid #ffffff13;border-radius:23px;padding:24px;box-shadow:0 30px 60px #0006}
+dialog::backdrop{background:#07080bcc;backdrop-filter:blur(12px)}
+dialog h2{font-size:22px;overflow-wrap:anywhere}dialog p{color:var(--muted);margin:10px 0 18px}
+#code,#link{width:100%;height:54px;border-radius:14px;text-align:center}
+#code{background:#ffffff0a;border:1px solid #ffffff3d;font:26px monospace;letter-spacing:6px}
+#link{background:white;color:#14151a;margin-top:16px;font-weight:700}
+#feedback{color:#ffb7aa;margin-top:8px}
+#info{margin:auto auto max(16px,env(safe-area-inset-bottom));position:fixed}
+#info h2{display:flex;align-items:center;justify-content:space-between}
+dl{margin-bottom:0}dt{font-size:14px;color:var(--muted)}dd{font-weight:600;margin:4px 0 16px;overflow-wrap:anywhere}
+@media(max-height:740px){main{gap:12px;padding-block:12px}.meta{margin-bottom:15px}nav{margin-top:10px}.art{width:min(100%,42svh)}nav button{height:68px}#toggle{width:74px}footer{padding-top:5px;min-height:46px}}
+@media(max-height:620px){.art{width:min(100%,36svh)}h1{font-size:23px}#artist{font-size:17px}main{gap:8px}}
+@media(orientation:landscape) and (min-width:610px) and (max-height:560px){main{width:min(96%,870px);padding:10px 18px;display:grid;grid-template-columns:41% 1fr;grid-template-rows:auto 1fr auto;gap:8px 34px}.art{grid-column:1;grid-row:1/4;width:min(100%,80svh);justify-self:center}footer,header,.player{grid-column:2}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+<body><div class="haze"></div><div class="shade"></div>
+<dialog id="pairing" aria-labelledby="pairTitle">
+<form id="pairForm">
+<h2 id="pairTitle">连接电脑上的 Roon</h2>
+<p>输入电脑 Bedside 窗口里的六位配对码。</p>
+<input id="code" aria-label="配对码" type="text" inputmode="numeric" autocomplete="off" required maxlength="6" pattern="[0-9]{6}" placeholder="000000">
+<button id="link" type="submit">连接</button>
+<div id="feedback" role="alert"></div>
+</form>
+</dialog>
+<dialog id="info">
+  <h2>播放详情<button id="dismiss" aria-label="关闭"><svg viewBox="0 0 24 24" class="line"><path d="M6 6l12 12M6 18L18 6"/></svg></button></h2>
+  <dl><dt>曲目</dt><dd id="trackName"></dd><dt>艺人</dt><dd id="trackArtist"></dd><dt>专辑</dt><dd id="album"></dd><dt>播放设备</dt><dd id="deviceName"></dd><dt>播放器</dt><dd id="version">Roon</dd></dl>
+</dialog>
+<main>
+<header>
+  <div class="brand"><svg viewBox="0 0 28 28"><path d="M3 12v5m5.5-9v14M14 3v22m5.5-16v10M25 12v4" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round"/></svg>Bedside</div>
+  <button id="night" aria-label="夜间模式" aria-pressed="false" title="夜间模式"><svg class="line" viewBox="0 0 24 24"><path d="M20.7 14.2A9.2 9.2 0 0 1 9.8 3.3a9.1 9.1 0 1 0 10.9 10.9Z"/><path d="M17.5 3v5M15 5.5h5"/></svg></button>
+</header>
+<div class="art" id="art">
+  <svg aria-hidden="true" viewBox="0 0 400 400" xmlns="http://www.w3.org/2000/svg">
+    <defs>
+      <linearGradient id="sky" x2="0" y2="1"><stop stop-color="#1d2945"/><stop offset=".48" stop-color="#9d7c91"/><stop offset=".65" stop-color="#f5b59a"/><stop offset="1" stop-color="#393551"/></linearGradient>
+      <linearGradient id="sea" x2=".25" y2="1"><stop stop-color="#af889a"/><stop offset="1" stop-color="#151e36"/></linearGradient>
+    </defs>
+    <path fill="url(#sky)" d="M0 0H400V400H0Z"/>
+    <circle cx="245" cy="176" r="69" fill="#ffe4b3"/>
+    <path fill="#77647f" d="M0 191L50 203 98 180 157 221 190 207 248 239 362 185 400 207V300H0"/>
+    <path fill="#484860" d="M0 169L105 216 140 212 197 243 290 225 400 171V300H0"/>
+    <path fill="url(#sea)" d="M0 244H400V400H0Z"/>
+    <path stroke="#ffdbc0" opacity=".65" stroke-width="2" d="M207 249h59m-45 6h55m-42 6h24m-49 7h55m-43 8h25m2 10h25m-62 8h42m-29 12h15"/>
+    <path fill="#252d44" d="M0 204Q72 210 182 273L0 301M400 221Q361 232 307 244L400 257"/>
+    <path fill="#161d32" d="M0 355L98 349 122 337 198 330 230 319 285 318 400 279V400H0Z"/>
+  </svg>
+  <img id="cover" alt="专辑封面">
+</div>
+<div class="player">
+  <div class="meta">
+    <div class="copy"><h1 id="title">连接 Roon</h1><p id="artist"></p></div>
+    <button id="more" aria-label="播放详情" aria-haspopup="dialog"><svg viewBox="0 0 24 24"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg></button>
+  </div>
+  <progress id="bar" aria-label="播放进度" max="1" value="0"></progress>
+  <div class="times"><span id="pos">–:––</span><span id="len">–:––</span></div>
+  <nav aria-label="播放控制">
+    <button id="previous" aria-label="上一首" disabled><svg viewBox="0 0 32 32"><path d="M5 6Q5 5 6 5H8Q9 5 9 6V26Q9 27 8 27H6Q5 27 5 26ZM10 14.3 24.7 5Q27 3.5 27 6.5V25.5Q27 28.5 24.7 27L10 17.7Q7.5 16 10 14.3Z"/></svg></button>
+    <button id="toggle" aria-label="播放" disabled><svg viewBox="0 0 32 32"><path id="icon" d="M7 5Q7 2 10 3.5L28 14.2Q30.8 16 28 17.8L10 28.5Q7 30 7 27Z"/></svg></button>
+    <button id="next" aria-label="下一首" disabled><svg viewBox="0 0 32 32"><path transform="translate(32 0) scale(-1 1)" d="M5 6Q5 5 6 5H8Q9 5 9 6V26Q9 27 8 27H6Q5 27 5 26ZM10 14.3 24.7 5Q27 3.5 27 6.5V25.5Q27 28.5 24.7 27L10 17.7Q7.5 16 10 14.3Z"/></svg></button>
+  </nav>
+</div>
+<div id="note" role="status"></div>
+<footer>
+  <label class="device">
+    <svg class="line" viewBox="0 0 24 24"><rect x="4.5" y="2" width="15" height="20" rx="3"/><circle cx="12" cy="14.5" r="4"/><path d="M11.5 6.5h1"/></svg>
+    <span id="output">等待播放区</span>
+    <svg class="line" viewBox="0 0 24 24"><path d="m6 10 6 6 6-6"/></svg>
+    <select id="zone" aria-label="播放区" disabled><option>等待播放区</option></select>
+  </label>
+  <span id="status" class="signal">连接中</span>
+</footer>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+let token=location.hash.slice(1)||sessionStorage.getItem('remote');
+if(token){sessionStorage.setItem('remote',token);history.replaceState(null,'','/')}
+let zones=[], selected=localStorage.getItem('zone')||'', sending=false, pollId=0;
+const time=t=>Number.isFinite(t)&&t>=0 ? Math.floor(t/60)+':'+String(Math.floor(t%60)).padStart(2,'0'):'–:––';
+const current=()=>zones.find(z=>z.id===selected);
+const art=$('art'), cover=$('cover');
+let currentKey='',coverURL='',attempt=0,tryAfter=0;
+function resetArt(){
+  cover.removeAttribute('src');art.classList.remove('loaded');
+  document.body.style.removeProperty('--cover');document.body.style.removeProperty('--fog');
+  if(coverURL)URL.revokeObjectURL(coverURL);
+  coverURL='';
+}
+async function showArt(key){
+  if(key===currentKey&&(!tryAfter||Date.now()<tryAfter))return;
+  const seq=++attempt;
+  currentKey=key;tryAfter=0;
+  resetArt();
+  if(!key)return;
+  let url;
+  try{
+    const r=await fetch('/art/'+encodeURIComponent(key),{headers:{Authorization:'Bearer '+token},signal:AbortSignal.timeout(6000)});
+    if(!r.ok)throw Error();
+    url=URL.createObjectURL(await r.blob());
+    const img=new Image();img.src=url;await img.decode();
+    if(seq!==attempt){URL.revokeObjectURL(url);return}
+    const c=document.createElement('canvas');c.width=12;c.height=12;
+    const ctx=c.getContext('2d');ctx.drawImage(img,0,0,12,12);
+    const pix=ctx.getImageData(0,0,12,12).data,avg=[0,0,0];
+    let sum=0;
+    for(let i=0;i<pix.length;i+=4){
+      const rgb=pix.slice(i,i+3),w=1+(Math.max(...rgb)-Math.min(...rgb))/20;
+      sum+=w;for(let j=0;j<3;j++)avg[j]+=rgb[j]*w;
+    }
+    const tint=avg.map((v,i)=>Math.round(v/sum*.63+[29,32,42][i]));
+    document.body.style.setProperty('--fog','rgb('+tint.join(',')+')');
+    document.body.style.setProperty('--cover','url("'+url+'")');
+    cover.src=url;coverURL=url;art.classList.add('loaded');
+  }catch{if(url)URL.revokeObjectURL(url);if(seq===attempt)tryAfter=Date.now()+30000}
+}
+$('more').onclick=()=>$('info').showModal();
+$('dismiss').onclick=()=>$('info').close();
+function night(on){
+  document.body.classList.toggle('night',on);
+  $('night').setAttribute('aria-pressed',String(on));
+  localStorage.setItem('dim',on?'yes':'no');
+}
+$('night').onclick=()=>night(!document.body.classList.contains('night'));
+night(localStorage.getItem('dim')==='yes');
+
+function draw(msg=''){
+  const z=current(),playing=['playing','loading'].includes(z?.state);
+  $('title').textContent=z?.title||(z?'暂无曲目':msg||'请选择播放区');
+  $('artist').textContent=z?.artist||'';
+  $('trackName').textContent=z?.title||'—';$('trackArtist').textContent=z?.artist||'—';
+  $('album').textContent=z?.album||'—';$('deviceName').textContent=z?.name||'—';
+  $('output').textContent=z?.name||(zones.length?'选择播放区':'等待播放区');
+  showArt(z?.art||'');
+  $('pos').textContent=time(z?.position);$('len').textContent=time(z?.length);
+  $('bar').max=z?.length||1;$('bar').value=z?.position||0;
+  $('icon').setAttribute('d',playing?'M6 4h7v24H6zm13 0h7v24h-7z':'M7 5Q7 2 10 3.5L28 14.2Q30.8 16 28 17.8L10 28.5Q7 30 7 27Z');
+  $('toggle').setAttribute('aria-label',playing?'暂停':'播放');
+  for(const [ctrl,a] of [['previous','previous'],['toggle',playing?'pause':'play'],['next','next']]){
+    $(ctrl).disabled=sending||!z?.actions.includes(a);$(ctrl).dataset.action=a;
+  }
+}
+$('zone').onchange=()=>{selected=$('zone').value;localStorage.setItem('zone',selected);$('note').textContent='';draw()};
+async function api(path,data){
+  const r=await fetch(path,{method:data?'POST':'GET',headers:{Authorization:'Bearer '+token},
+    body:data?JSON.stringify(data):undefined,signal:AbortSignal.timeout(6500)});
+  if(!r.ok)throw Error(String(r.status));return r.json();
+}
+async function refresh(){
+  const i=++pollId;
+  let status,version,items=[];
+  try{
+    const s=await api('/state');
+    if(i!==pollId)return;
+    status=s.status;version=s.version;if(status==='ready')items=s.zones;
+  }catch(e){if(i!==pollId)return;status=e.message==='401'?'expired':'lost'}
+  const msg={offline:'请在电脑打开 Roon',connecting:'连接 Roon',authorizing:'请在 Roon 设置中启用 Bedside Remote',
+    ready:items.length?'请选择播放区':'没有可用播放区',expired:'请重新扫码',lost:'请检查电脑和 Wi-Fi'}[status];
+  $('status').textContent=status==='ready'?'已连接':status==='authorizing'?'等待授权':'未连接';
+  $('status').className='signal'+(status==='ready'?' ok':'');
+  if(status==='expired')askCode();
+  $('version').textContent='Roon '+(version||'');
+  if(!selected&&items.length===1)selected=items[0].id;
+  const signature=JSON.stringify(items.map(z=>[z.id,z.name]));
+  if(signature!==$('zone').dataset.key){
+    $('zone').replaceChildren(new Option(items.length?'选择播放区':'等待播放区',''),...items.map(z=>new Option(z.name,z.id)));
+    $('zone').dataset.key=signature;
+  }
+  zones=items;$('zone').value=current()?selected:'';$('zone').disabled=!items.length||sending;
+  draw(msg);
+}
+for(const btn of document.querySelectorAll('nav button'))btn.onclick=async()=>{
+  if(!current()||sending||btn.disabled)return;
+  const action=btn.dataset.action;
+  sending=true;$('zone').disabled=true;$('note').textContent='';draw();
+  try{await api('/command',{id:selected,action});await new Promise(r=>setTimeout(r,550))}
+  catch{$('note').textContent='指令未确认，请核对播放状态';setTimeout(()=>$('note').textContent='',4000)}
+  finally{await refresh();sending=false;$('zone').disabled=!zones.length;if(current())draw()}
+};
+function askCode(){
+  token='';sessionStorage.removeItem('remote');
+  if(!$('pairing').open)$('pairing').showModal();
+}
+$('pairing').oncancel=e=>e.preventDefault();
+$('pairForm').onsubmit=async e=>{
+  e.preventDefault();$('link').disabled=true;$('feedback').textContent='';
+  try{
+    const r=await fetch('/pair',{method:'POST',headers:{'X-Pair-Code':$('code').value},signal:AbortSignal.timeout(5000)});
+    if(!r.ok)throw Error(String(r.status));
+    token=(await r.json()).token;sessionStorage.setItem('remote',token);$('code').value='';$('pairing').close();await refresh();
+  }catch(e){$('feedback').textContent=e.message==='429'?'请等一分钟后再试':e.message==='401'?'配对码不匹配，请核对电脑窗口':'请检查电脑端和 Wi-Fi'}
+  finally{$('link').disabled=false}
+};
+if(!token)askCode();
+async function poll(){if(!document.hidden&&token)await refresh();setTimeout(poll,1200)}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&token)refresh()});
+poll();
+</script>
+</body></html>

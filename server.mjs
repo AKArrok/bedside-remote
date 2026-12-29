@@ -1,0 +1,123 @@
+import { createServer } from 'node:http';
+import { networkInterfaces } from 'node:os';
+import { randomBytes,randomInt } from 'node:crypto';
+import { readFileSync, existsSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { dirname,join } from 'node:path';
+import { createRequire } from 'node:module';
+import { setTimeout as sleep } from 'node:timers/promises';
+import { Remote,actions,portFromLog } from './roon.mjs';
+
+const root=dirname(fileURLToPath(import.meta.url));
+const home=join(root,'../../work/local');
+const remote=new Remote(existsSync(join(home,'bedside.json'))?home:join(root,'.local'));
+const token=randomBytes(24).toString('base64url');
+const host=process.argv[2] || '127.0.0.1';
+const wifi=Object.entries(networkInterfaces()).flatMap(([nic,ips])=>
+  ips.filter(ip=>ip.family==='IPv4'&&!ip.internal&&/^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(ip.address))
+  .map(ip=>({nic,ip:ip.address}))).sort((a,b)=>Number(/wlan|wi-fi|无线/i.test(b.nic))-Number(/wlan|wi-fi|无线/i.test(a.nic)));
+if(host==='--list') {
+  wifi.forEach(({nic,ip},i)=>console.log('  '+(i+1)+'   '+nic+'   '+ip));
+  process.exit(0);
+}
+const bind=host==='127.0.0.1'?host:wifi[Number(host)-1]?.ip;
+if(!bind){console.error('Choose a local network number.');process.exit(1)}
+const base='http://'+bind+':17895';
+const panel=process.argv.includes('--panel');
+const phone=process.argv[4];
+const pin=String(randomInt(100000,1000000));
+let attempts=[];
+let paired=false;
+function snapshot(){
+  const zones=remote.zones.map(z=>({
+    id:z.zone_id, name:z.display_name, state:z.state,
+    title:z.now_playing?.three_line?.line1||z.now_playing?.two_line?.line1||z.now_playing?.one_line?.line1||'',
+    artist:z.now_playing?.three_line?.line2||z.now_playing?.two_line?.line2||'',
+    album:z.now_playing?.three_line?.line3||'',art:z.now_playing?.image_key||'',
+    length:z.now_playing?.length,position:z.now_playing?.seek_position,
+    actions:actions.filter(a=>z['is_'+a+'_allowed'])
+  }));
+  return {status:remote.status,version:remote.version,zones};
+}
+let busy=false, last=0;
+const server=createServer(async(req,res)=>{
+  res.setHeader('Cache-Control','no-store');
+  res.setHeader('Referrer-Policy','no-referrer');
+  res.setHeader('Content-Security-Policy',"default-src 'none'; connect-src 'self'; img-src blob:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'");
+  const json=(code,data={})=>{res.writeHead(code,{'Content-Type':'application/json'});res.end(JSON.stringify(data))};
+  if(req.headers.host!==base.slice(7))return json(403);
+  if(phone&&![phone,bind].includes(req.socket.remoteAddress))return json(403);
+  if(req.url==='/'&&req.method==='GET'){
+    res.writeHead(200,{'Content-Type':'text/html; charset=utf-8'});return res.end(readFileSync(join(root,'remote.html')));
+  }
+  if(req.url==='/pair'&&req.method==='POST'&&req.headers.origin===base){
+    attempts=attempts.filter(t=>Date.now()-t<60000);
+    if(attempts.length>=5)return json(429);
+    attempts.push(Date.now());
+    if(req.headers['x-pair-code']!==pin)return json(401);
+    return json(200,{token});
+  }
+  if(req.headers.authorization!=='Bearer '+token)return json(401);
+  if(req.method==='GET'&&req.url.startsWith('/art/')){
+    const key=remote.zones.map(z=>z.now_playing?.image_key)
+      .find(k=>k&&req.url==='/art/'+encodeURIComponent(k));
+    if(!key||remote.status!=='ready')return json(404);
+    try{
+      const url='http://127.0.0.1:'+remote.port+'/api/image/'+encodeURIComponent(key)+'?scale=fit&width=800&height=800&format=image/jpeg';
+      const image=await fetch(url,{redirect:'error',signal:AbortSignal.timeout(4500)});
+      const type=image.headers.get('content-type')?.split(';')[0];
+      if(!image.ok||!['image/jpeg','image/png'].includes(type))return json(404);
+      const bytes=Buffer.from(await image.arrayBuffer());
+      res.writeHead(200,{'Content-Type':type,'X-Content-Type-Options':'nosniff'});
+      return res.end(bytes);
+    }catch{return json(502)}
+  }
+  if(req.method==='GET'&&req.url==='/state'){
+    if(!paired&&req.socket.remoteAddress!==bind){paired=true;console.log('Mobile connected')}
+    return json(200,snapshot());
+  }
+  if(req.method!=='POST'||req.url!=='/command'||req.headers.origin!==base)return json(403);
+  if(busy||Date.now()-last<450)return json(429);
+  if(remote.status!=='ready')return json(503);
+  let body='';
+  try{
+    for await(const chunk of req){body+=chunk;if(body.length>800)return json(413)}
+    const {id,action}=JSON.parse(body);
+    if(!actions.includes(action)||!remote.zones.some(z=>z.zone_id===id))return json(400);
+    if(busy||Date.now()-last<450)return json(429);
+    busy=true;last=Date.now();
+    try{await remote.control(id,action);return json(200,{ok:true})}
+    catch{return json(409)}finally{busy=false}
+  }catch{return json(400)}
+});
+server.on('error',e=>{console.error(e.code);process.exit(1)});
+server.listen(17895,bind,()=>{
+  const link=base+'/#'+token;
+  if(!panel)console.log('Bedside Remote  |  Ctrl+C to stop\n'+link+'\nPIN '+pin);
+  try {
+    const require=createRequire(import.meta.url);
+    const lib=join(dirname(process.execPath),'node_modules/npm/node_modules/qrcode-terminal');
+    if(panel){
+      const QR=require(join(lib,'vendor/QRCode'));
+      const qr=new QR(-1,require(join(lib,'vendor/QRCode/QRErrorCorrectLevel')).M);
+      qr.addData(link);qr.make();
+      console.log('PANEL '+JSON.stringify({base,pin,matrix:qr.modules}));
+    }else require(lib).generate(link,{small:true});
+  }catch{if(panel){console.error('QR unavailable');process.exit(1)}}
+});
+for(;;){
+  try{
+    remote.port=portFromLog();
+    await remote.connect();
+    console.log('Ready. Zones:',remote.zones.length);
+    while(remote.status==='ready'){
+      await sleep(1200);
+      if(!busy&&remote.status==='ready')await remote.refresh();
+    }
+  }catch(e){
+    console.log('Waiting for Roon:',e.message);
+    remote.socket?.close();
+  }
+  remote.status='offline';remote.zones=[];
+  await sleep(4000);
+}

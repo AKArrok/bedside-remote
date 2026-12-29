@@ -7,8 +7,13 @@ const transport = 'com.roonlabs.transport:2/';
 const ping = 'com.roonlabs.ping:1';
 const extension = {
   extension_id: 'local.bedside.remote', display_name: 'Bedside Remote',
-  display_version: '0.3.0', publisher: 'Bedside', email: 'local@bedside.invalid',
+  display_version: '0.4.0', publisher: 'Bedside', email: 'local@bedside.invalid',
   required_services: [transport.slice(0,-1)], optional_services: [], provided_services: [ping]
+};
+export const browseService = 'com.roonlabs.browse:1';
+const libraryExtension = {
+  ...extension, extension_id:'local.bedside.library', display_name:'Bedside Library',
+  required_services:[browseService]
 };
 export const actions = ['previous', 'play', 'pause', 'next'];
 export const loops = ['disabled','loop','loop_one'];
@@ -23,6 +28,9 @@ export function capabilities(z) {
   return {
     track:trackKey(z),
     seekable:!!z.is_seek_allowed&&Number.isFinite(n?.length)&&n.length>0,
+    radio:typeof z.settings?.auto_radio==='boolean'?z.settings.auto_radio:null,
+    queueSeconds:Number.isFinite(z.queue_time_remaining)&&z.queue_time_remaining>=0?Math.floor(z.queue_time_remaining):null,
+    queueCount:Number.isSafeInteger(z.queue_items_remaining)&&z.queue_items_remaining>=0?z.queue_items_remaining:null,
     loop:loops.includes(z.settings?.loop)?z.settings.loop:null,
     shuffle:typeof z.settings?.shuffle==='boolean'?z.settings.shuffle:null
   };
@@ -39,9 +47,10 @@ function packet(line, id, body) {
   return Buffer.from('MOO/1 '+line+'\nRequest-Id: '+id+'\n'+header+'\n'+data);
 }
 export class Remote {
-  constructor(directory, port=portFromLog()) {
+  constructor(directory, port=portFromLog(), libraryCore='') {
     this.port = port;
-    this.file = join(directory,'bedside.json');
+    this.libraryCore=libraryCore;
+    this.file = join(directory,libraryCore?'bedside-library.json':'bedside.json');
     mkdirSync(directory,{recursive:true});
     this.status = 'offline';
     this.zones = [];
@@ -94,20 +103,22 @@ export class Remote {
     });
     const info=await this.request(registry+'info');
     if(info.name!=='Success'||!info.body.core_id) throw Error('unknown core');
+    this.core=info.body.core_id;
+    if(this.libraryCore&&this.libraryCore!==this.core)throw Error('different core');
     this.version=info.body.display_version;
     console.log('Core',this.version,'port',this.port);
-    const auth={...extension};
+    const auth={...(this.libraryCore?libraryExtension:extension)};
     try {
       const stored=JSON.parse(readFileSync(this.file,'utf8'));
       if(stored.core===info.body.core_id) auth.token=stored.token;
     }catch{}
     this.status='authorizing';
-    if(!auth.token)console.log('Roon > Settings > Extensions > Bedside Remote > Enable');
+    if(!auth.token)console.log('Roon > Settings > Extensions > '+auth.display_name+' > Enable');
     const reply=await this.request(registry+'register',auth,600000);
     if(reply.name!=='Registered') throw Error('register: '+reply.name);
     if(reply.body.token && reply.body.token!==auth.token)
       writeFileSync(this.file, JSON.stringify({core:info.body.core_id,token:reply.body.token}),{mode:0o600});
-    await this.refresh();
+    if(!this.libraryCore)await this.refresh();
     this.status='ready';
   }
   async refresh() {
@@ -167,6 +178,8 @@ export class Remote {
       route='change_settings';args.loop=value;
     }else if(action==='shuffle'&&caps.shuffle!==null&&typeof value==='boolean'){
       route='change_settings';args.shuffle=value;
+    }else if(action==='radio'&&caps.radio!==null&&typeof value==='boolean'){
+      route='change_settings';args.auto_radio=value;
     }else if(action==='playFrom'&&Number.isSafeInteger(value)){
       const items=await this.queue(id);
       if(!items.some(item=>item.id===value))throw Error('queue changed');

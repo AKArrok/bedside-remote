@@ -1,0 +1,102 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { Library } from './library.mjs';
+
+const album={title:'Album',item_key:'private-album',hint:'list'};
+const track={title:'Track',item_key:'private-song',hint:'action_list'};
+const actions=['Play Now','Queue','Add Next','Delete','下一首播放','加入队列'].map((title,i)=>({
+  title,item_key:'private-action-'+i,hint:'action'
+}));
+function setup(){
+  const requests=[],responses=[];
+  const library=new Library({
+    async request(route,body){
+      requests.push({route,body});
+      if(!responses.length)throw Error('unexpected call');
+      return {name:'Success',body:await responses.shift()};
+    }
+  });
+  const run=(op,data={})=>library.run({id:'zone',op,...data});
+  const list=(items,level=0,count=items.length)=>{
+    responses.push({action:'list',list:{count,level,title:'Example'}},{items});
+  };
+  return {run,list,requests,responses};
+}
+
+test('browse through a page and restore its offset on back',async()=>{
+  const {run,list,requests,responses}=setup();
+  list(Array(40).fill(album),0,41);
+  const first=await run('start',{category:'albums'});
+  assert.equal(first.more,true);
+  assert.equal(JSON.stringify(first).includes('private-'),false);
+  responses.push({items:[album]});
+  const last=await run('forward',{revision:first.revision});
+  assert.equal(last.offset,40);
+  assert.equal(last.more,false);
+  await assert.rejects(run('open',{revision:first.revision,index:0}));
+  list([track],1);
+  const detail=await run('open',{revision:last.revision,index:0,item_key:'arbitrary'});
+  assert.equal(requests.at(-2).body.item_key,album.item_key);
+  assert.equal(detail.back,true);
+  list([album],0,41);
+  const back=await run('back',{revision:detail.revision});
+  assert.equal(back.offset,40);
+  assert.equal(requests.at(-2).body.pop_levels,1);
+  assert.equal(requests.at(-1).body.offset,40);
+});
+
+test('search uses only a non-password Roon prompt and trims input',async()=>{
+  const {run,list,requests}=setup();
+  list([{item_key:'secret',input_prompt:{is_password:true}},{item_key:'prompt',input_prompt:{}}]);
+  list([track],1);
+  const page=await run('start',{category:'search',query:'  远山  '});
+  assert.equal(requests[2].body.input,'远山');
+  assert.equal(requests[2].body.item_key,'prompt');
+  assert.equal(page.back,false);
+  assert.equal(page.rows[0].action,'open');
+  list([{item_key:'secret',input_prompt:{is_password:true}}]);
+  await assert.rejects(run('start',{category:'search',query:'x'}));
+  assert.equal(requests.length,6);
+});
+
+test('rejects unsupported roots, empty input, unsafe items and fabricated indices',async()=>{
+  const {run,list,requests}=setup();
+  for(const category of ['settings','browse','internet_radio'])await assert.rejects(run('start',{category}));
+  for(const query of ['',{},' '.repeat(50),'x'.repeat(101)])await assert.rejects(run('start',{category:'search',query}));
+  assert.equal(requests.length,0);
+  list([album,{...album,hint:'header'},{...album,hint:null},{...track,input_prompt:{}},...actions]);
+  const {rows,revision}=await run('start',{category:'playlists'});
+  assert.deepEqual(rows.map(x=>x.action),['open','end','next','next','end']);
+  for(const index of [1,2,3,4,5,-1,100,'0'])await assert.rejects(run('open',{revision,index}));
+  for(const index of [0,1,4,5,7,9])await assert.rejects(run('enqueue',{revision,index,position:'next'}));
+  await assert.rejects(run('enqueue',{revision,index:6,id:'other',position:'next'}));
+  assert.equal(requests.length,2);
+});
+
+test('only dispatches the chosen position once and to the correct zone',async()=>{
+  const {run,list,requests,responses}=setup();
+  list(actions);
+  const {revision}=await run('start',{category:'artists'});
+  const args={revision,index:1,position:'end'};
+  responses.push({action:'message',is_error:false});
+  const result=run('enqueue',args);
+  await assert.rejects(run('enqueue',args));
+  assert.deepEqual(await result,{added:'end'});
+  await assert.rejects(run('enqueue',args));
+  assert.equal(requests.length,3);
+  assert.equal(requests.at(-1).body.zone_or_output_id,'zone');
+  assert.equal(requests.at(-1).body.item_key,actions[1].item_key);
+});
+
+test('Roon errors, timeouts and unexpected replies consume the action',async()=>{
+  for(const reply of [{action:'message',is_error:true},{action:'list'},null]){
+    const {run,list,requests,responses}=setup();
+    list(actions);
+    const {revision}=await run('start',{category:'albums'});
+    if(reply)responses.push(reply);
+    const args={revision,index:2,position:'next'};
+    await assert.rejects(run('enqueue',args));
+    await assert.rejects(run('enqueue',args));
+    assert.equal(requests.length,3);
+  }
+});

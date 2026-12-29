@@ -80,6 +80,30 @@ test('seek uses absolute seconds and rejects a changed song, unknown length or o
   assert.equal(capabilities(zone).seekable,false);
 });
 
+test('Roon Radio and queue estimates require explicit zone support',async()=>{
+  const {remote,zone,packets}=zoneFixture();
+  assert.equal(capabilities(zone).radio,null);
+  await assert.rejects(remote.control('z','radio',true));
+  zone.settings.auto_radio=false;
+  zone.queue_time_remaining=191.4;
+  zone.queue_items_remaining=3;
+  const caps=capabilities(zone);
+  assert.equal(caps.radio,false);
+  assert.equal(caps.queueSeconds,191);
+  assert.equal(caps.queueCount,3);
+  await assert.rejects(remote.control('z','radio','true'));
+  assert.equal(packets.length,0);
+  const request=remote.control('z','radio',true);
+  assert.match(packets[0],/change_settings/);
+  assert.deepEqual(JSON.parse(packets[0].split('\n\n')[1]),{zone_or_output_id:'z',auto_radio:true});
+  remote.receive('MOO/1 COMPLETE Success\nRequest-Id: 1\n\n');
+  await request;
+  zone.queue_time_remaining=-1;
+  zone.queue_items_remaining=null;
+  assert.equal(capabilities(zone).queueSeconds,null);
+  assert.equal(capabilities(zone).queueCount,null);
+});
+
 test('settings forward only one validated property at a time',async()=>{
   const {remote,packets}=zoneFixture();
   for(const [a,v] of [['loop','loop_one'],['loop','disabled'],['loop','loop'],['shuffle',true],['shuffle',false]]){

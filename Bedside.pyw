@@ -59,6 +59,10 @@ def update():
             pin.configure(text='配对码   '+data['pin'])
         elif line.startswith('Ready.'):
             status.configure(text='Roon 已连接  ·  播放区 '+line.split()[-1],fg='#a2d6ad')
+        elif line.startswith('Roon >') and 'Bedside Library' in line:
+            status.configure(text='曲库需在 Roon 设置 → 扩展启用 Bedside Library',fg='#efc08b')
+        elif line == 'Library ready':
+            status.configure(text='Roon 已连接  ·  曲库已启用',fg='#a2d6ad')
         elif line.startswith('Roon >'):
             status.configure(text='请在 Roon 设置 → 扩展中启用 Bedside')
         elif line.startswith('Waiting for'):

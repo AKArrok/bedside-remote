@@ -8,12 +8,26 @@ import { createRequire } from 'node:module';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { Remote,actions,portFromLog,capabilities } from './roon.mjs';
 import { SleepTimers,durations,maxMinutes } from './sleep.mjs';
+import { Library } from './library.mjs';
 
 const root=dirname(fileURLToPath(import.meta.url));
 const home=join(root,'../../work/local');
-const remote=new Remote(existsSync(join(home,'bedside.json'))?home:join(root,'.local'));
+const directory=existsSync(join(home,'bedside.json'))?home:join(root,'.local');
+const remote=new Remote(directory);
+let library;
+function startLibrary(){
+  if(!library||library.client.status==='offline'){
+    const client=new Remote(directory,remote.port,remote.core);
+    library=new Library(client);
+    client.connect().then(()=>console.log('Library ready')).catch(()=>{
+      client.socket?.close();
+      client.status='offline';
+    });
+  }
+  return {status:library.client.status};
+}
 const timers=new SleepTimers();
-const commands=[...actions,'seek','shuffle','loop','playFrom','sleep'];
+const commands=[...actions,'seek','shuffle','loop','radio','playFrom','sleep'];
 const token=randomBytes(24).toString('base64url');
 const host=process.argv[2] || '127.0.0.1';
 const wifi=Object.entries(networkInterfaces()).flatMap(([nic,ips])=>
@@ -41,7 +55,8 @@ function snapshot(){
     actions:actions.filter(a=>z['is_'+a+'_allowed']),
     ...capabilities(z),sleep:timers.remaining(z)
   }));
-  return {status:remote.status,version:remote.version,zones,durations,maxMinutes,api:3};
+  return {status:remote.status,version:remote.version,zones,durations,maxMinutes,api:4,
+    library:library?.client.status||'idle'};
 }
 let busy=false, last=0;
 const server=createServer(async(req,res)=>{
@@ -86,17 +101,28 @@ const server=createServer(async(req,res)=>{
     if(!paired&&req.socket.remoteAddress!==bind){paired=true;console.log('Mobile connected')}
     return json(200,snapshot());
   }
-  if(req.method!=='POST'||req.url!=='/command'||req.headers.origin!==base)return json(403);
-  if(busy||Date.now()-last<450)return json(429);
+  if(req.method!=='POST'||!['/command','/library'].includes(req.url)||req.headers.origin!==base)return json(403);
   if(remote.status!=='ready')return json(503);
-  let body='';
+  const parts=[];
+  let size=0;
   try{
-    for await(const chunk of req){body+=chunk;if(body.length>800)return json(413)}
-    const {id,action,value,track}=JSON.parse(body);
-    if(!commands.includes(action)||!remote.zones.some(z=>z.zone_id===id))return json(400);
+    for await(const chunk of req){size+=chunk.length;if(size>800)return json(413);parts.push(chunk)}
+    const input=JSON.parse(Buffer.concat(parts).toString('utf8'));
+    const {id,action,value,track,op}=input;
+    if(remote.status!=='ready'||!remote.zones.some(z=>z.zone_id===id))return json(400);
+    if(req.url==='/library'){
+      if(op==='connect')return json(200,startLibrary());
+      if(library?.client.status!=='ready')return json(503);
+      if(library.busy)return json(429);
+      if(op!=='enqueue'){
+        try{return json(200,await library.run(input))}
+        catch{return json(409)}
+      }
+    }else if(!commands.includes(action))return json(400);
     if(busy||Date.now()-last<450)return json(429);
     busy=true;last=Date.now();
     try{
+      if(req.url==='/library')return json(200,await library.run(input));
       if(action==='sleep')timers.set(remote.zone(id),value);
       else {
         if(action==='seek')await remote.refresh();
@@ -142,6 +168,7 @@ for(;;){
     console.log('Waiting for Roon:',e.message);
     remote.socket?.close();
   }
+  library?.client.socket?.close();library=undefined;
   remote.status='offline';remote.zones=[];timers.entries.clear();
   await sleep(4000);
 }

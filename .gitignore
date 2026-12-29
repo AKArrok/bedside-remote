@@ -1,5 +1,6 @@
 .local/
 bedside.json
+bedside-library.json
 .env
 .env.*
 *.log

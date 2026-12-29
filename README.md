@@ -21,7 +21,15 @@ python Bedside.pyw 1
 
 第二个命令中的 1 表示网卡编号。还可在编号后加手机的局域网 IPv4 地址，仅允许该来源和绑定的电脑地址访问。脚本不会自行修改系统防火墙。如果手机访问超时，请检查网卡、网络隔离和端口 17895 的入站限制。
 
-## 0.3 版操作
+## 0.4 新增功能
+
+- 点击曲名旁的圆点菜单，选择「开启床头大按键」。手机会记住这个选择。主控制区只保留上首、播放或暂停和下首，左上角可以退出。这个模式也能在旧版电脑服务上使用。
+- 右下角打开队列。播放区提供数据时显示剩余曲数、时长及 Roon Radio 开关。开启后，队列结束时 Roon 可以继续推荐歌曲。开关会更改该播放区的实际设置，打开网页不会改变它。
+- 点底部放大镜，首次使用时在电脑 Roon「设置 → 扩展」中单独启用 **Bedside Library**。曲库授权独立于 Bedside Remote，等待授权时可关掉曲库继续遥控。服务重启后再次打开曲库会尝试复用授权。
+- 可输入关键词搜索 Roon，或从专辑、艺人、歌单、流派、作曲家进入，每页读取 40 项。搜索范围由 Roon 决定。选中曲目后，按 Roon 提供的操作显示「下一首播放」和「加到队尾」。未识别的操作不显示。没有立即播放、清空或删除操作。
+- 曲库一次保留一个浏览位置。其他页面打开新的列表后，旧列表会失效。添加请求没有得到确认时，请先核对队列。此版本未在真实 1.8 曲库完成验收，旧版菜单名称、搜索入口和具体可用操作仍需实测。
+
+## 队列、播放与定时
 
 - 电脑端升级后需重新启动遥控服务并配对。旧服务搭配新网页仍保留基础按键，新功能仅在新版服务上显示。
 - 右下角打开当前队列，最多显示 100 首。按曲名或艺人筛选，点选后从该曲开始播放。仅在队列展开时每 5 秒刷新一次。
@@ -32,7 +40,7 @@ python Bedside.pyw 1
 ## 连接与隐私
 
 - 网页通过明文 HTTP 联系本地服务，仅适用于可信私人网络。请勿公开端口、配对码、二维码或带有会话密钥的完整链接。
-- 手机只接收临时会话密钥。Roon 授权保存在本机的 .local/bedside.json，已有外部开发数据目录时复用原授权。不要提交或分享授权文件。
+- 手机只接收临时会话密钥。Roon 遥控和曲库授权分别保存在本机的 `.local/bedside.json` 与 `.local/bedside-library.json`，已有外部开发数据目录时复用原目录。不要提交或分享授权文件。配对后的手机可读取已授权的曲库信息和修改队列。
 - 后端只从本机 Roon 读取当前播放区的封面，不调用外部封面服务。换歌会释放上一张封面。页面可见时约每 1.2 秒刷新播放状态。控制请求超时不会自动重发。
 - Windows 上的 Roon 1.8 build 795 stable 已验证连接、重连、播放区、曲目、封面和队列读取。已有安卓手机基础遥控实测反馈。新增写操作和定时到期使用模拟测试，仍待真实播放验收。
 
@@ -42,9 +50,10 @@ python Bedside.pyw 1
 | --- | --- |
 | roon.mjs | 本机 WebSocket 连接、注册、播放区和控制指令，兼容 CONTINUE Registered |
 | server.mjs | 网卡选择、配对、会话校验、指令限制和封面代理 |
+| library.mjs | Roon 曲库分层浏览、分页、搜索、列表校验与入队 |
 | sleep.mjs | 播放区计时、输出设备核对与到期暂停 |
 | remote.html | 原生移动网页、封面取色、夜间模式与多播放区选择 |
 | Bedside.pyw | Windows 二维码与配对码窗口 |
-| roon.test.mjs | 内存模拟协议测试，不访问真实播放器 |
+| roon.test.mjs、library.test.mjs | 内存模拟协议测试，不访问真实播放器 |
 
-运行 `node --test roon.test.mjs` 执行协议测试。接口参考 [Roon API](https://github.com/RoonLabs/node-roon-api)、[Transport](https://github.com/RoonLabs/node-roon-api-transport) 和 [Image](https://github.com/RoonLabs/node-roon-api-image)。
+运行 `node --test roon.test.mjs library.test.mjs` 执行协议测试。接口参考 [Roon API](https://github.com/RoonLabs/node-roon-api)、[Transport](https://github.com/RoonLabs/node-roon-api-transport)、[Browse](https://roonlabs.github.io/node-roon-api/RoonApiBrowse.html) 和 [Image](https://github.com/RoonLabs/node-roon-api-image)。

@@ -111,6 +111,54 @@ body:has(dialog[open]){overflow:hidden}
 #remaining{font-variant-numeric:tabular-nums;font-size:14px}
 #queueHint,#sleepHint{color:var(--accent);font-size:15px;margin:0 0 12px}
 #sleepPanel{overflow:auto}#durations{display:grid}
+#libraryButton,#libBack{width:44px;height:44px}
+#library{gap:10px;height:min(86dvh,725px)}
+#library.compact{height:fit-content}
+#library.compact #libRows{flex:0 1 auto}
+#library.menu #libSearch,#library.menu #categories{display:none}
+#library.compact #libRows:empty{display:none}
+#library h2{gap:8px}
+#libTitle,#libZone{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#libTitle{flex:1}#libBack{margin-left:-10px}
+#libZone{display:block;font-size:14px;color:var(--accent);margin-top:2px}
+#libSearch{display:flex;align-items:center;background:#ffffff0d;border-radius:14px;padding-left:14px;gap:8px}
+#libSearch svg{width:20px;color:var(--muted)}
+#query{background:none;border:none;min-width:0;flex:1;height:48px}
+#libSearch button,#pages button{min-height:46px;padding:0 13px;font-weight:600;color:var(--accent)}
+#categories,#pages{display:flex;align-items:center;justify-content:space-between;gap:8px}
+#categories button,#retryLibrary{background:#ffffff10;min-height:44px;flex:1;border-radius:13px;font-size:15px;font-weight:600}
+#categories [aria-pressed=true]{background:var(--accent);color:#0c2116}
+#library p{margin:6px 0;line-height:1.65;overflow-wrap:anywhere}
+#libRows{overflow:auto;overscroll-behavior:contain;min-height:56px;flex:1}
+#library[aria-busy=true] #libRows{opacity:.55}
+#libRows .add{min-height:60px;display:flex;gap:12px;border-radius:14px;background:#ffffff0e;padding:14px;width:100%;margin:10px 0;color:var(--accent);font-weight:600}
+#pages{border-top:1px solid #ffffff16;font-size:14px;color:var(--muted)}
+#retryLibrary{flex:none;color:var(--accent)}
+.night .sheet{background:#121314;color:#dfdacf}
+#largeMode,#exitLarge{font-weight:600;color:var(--accent);background:#9fe6bc12;border-radius:14px;min-height:46px}
+#largeMode{width:100%}#exitLarge{padding:0 14px}
+body:not(.large) #exitLarge,.large .brand,.large nav .mode{display:none}
+.large .art{width:min(80%,32svh)}
+.large h1{font-size:clamp(30px,9vw,42px)}
+.large #artist{font-size:22px}
+.large nav{display:grid;grid-template-columns:1fr 1.15fr 1fr;gap:9px;width:100%}
+body.large nav button:not(#toggle),body.large #toggle{width:100%;height:clamp(90px,15svh,138px);border-radius:25px;aspect-ratio:auto}
+.large nav button:not(#toggle){background:#ffffff16}
+.large nav svg,.large #toggle svg{width:clamp(42px,13vw,62px);height:auto}
+@media(orientation:landscape) and (min-width:610px) and (max-height:560px){
+  .large .art{width:100%}.large h1{font-size:26px}.large #artist{font-size:18px}
+  body.large nav button:not(#toggle),body.large #toggle{height:76px}
+}
+#categories{gap:5px;flex-shrink:0}
+#categories button:last-child{flex:1.24}
+#queueSummary{overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+@media(max-width:355px){#categories button{font-size:14px}#exitLarge{padding:0 8px;font-size:14px}}
+#radio{display:flex;justify-content:space-between;align-items:center;text-align:left;gap:10px;padding:10px 0 14px}
+#radio small{display:block;color:var(--muted);font-size:14px;margin-top:3px}
+#radio i{background:#ffffff38;width:46px;border-radius:18px;padding:4px;flex-shrink:0}
+#radio i:before{content:'';display:block;width:20px;height:20px;border-radius:50%;background:white}
+#radio[aria-checked=true] i{background:var(--accent)}
+#radio[aria-checked=true] i:before{transform:translateX(18px);background:#112017}
 @media(max-height:540px){.sheet{max-height:98dvh;padding-block:10px}.duration{min-height:44px}.sheet p{margin:0 0 6px}}
 </style>
 <body><div class="haze"></div><div class="shade"></div>
@@ -126,13 +174,33 @@ body:has(dialog[open]){overflow:hidden}
 <dialog id="info">
   <h2>播放详情<button id="dismiss" aria-label="关闭"><svg viewBox="0 0 24 24" class="line"><path d="M6 6l12 12M6 18L18 6"/></svg></button></h2>
   <dl><dt>曲目</dt><dd id="trackName"></dd><dt>艺人</dt><dd id="trackArtist"></dd><dt>专辑</dt><dd id="album"></dd><dt>播放设备</dt><dd id="deviceName"></dd><dt>播放器</dt><dd id="version">Roon</dd></dl>
+  <button id="largeMode">开启床头大按键</button>
 </dialog>
 <dialog id="queue" class="sheet" aria-labelledby="queueTitle">
   <h2 id="queueTitle">播放队列<button class="close" aria-label="关闭播放队列">×</button></h2>
   <p id="queueSummary"></p>
+  <button id="radio" role="switch" aria-checked="false" hidden><span><b>Roon Radio</b><small>队列播完后自动续播推荐歌曲</small></span><i></i></button>
   <input id="filter" type="search" placeholder="搜索队列中的歌曲或艺人" aria-label="搜索队列中的歌曲或艺人" autocomplete="off">
   <div id="queueHint" role="status" hidden></div>
   <div id="list"></div>
+</dialog>
+<dialog id="library" class="sheet" aria-labelledby="libTitle">
+  <h2><button id="libBack" aria-label="返回上一级" hidden><svg viewBox="0 0 24 24" class="line"><path d="m15 5-7 7 7 7"/></svg></button>
+    <span id="libTitle">音乐资料库</span><button class="close" aria-label="关闭曲库">×</button></h2>
+  <div><span id="libZone"></span></div>
+  <form id="libSearch" hidden>
+    <svg viewBox="0 0 24 24" class="line"><circle cx="10.5" cy="10.5" r="7"/><path d="m16 16 5 5"/></svg>
+    <input id="query" type="search" required maxlength="100" aria-label="搜索 Roon" placeholder="歌曲、艺人或专辑" autocomplete="off" enterkeyhint="search">
+    <button>搜索</button>
+  </form>
+  <div id="categories" hidden>
+    <button data-category="albums">专辑</button><button data-category="artists">艺人</button><button data-category="playlists">歌单</button>
+    <button data-category="genres">流派</button><button data-category="composers">作曲家</button>
+  </div>
+  <p id="libHint" role="status"></p>
+  <button id="retryLibrary" hidden>重新连接曲库</button>
+  <div id="libRows"></div>
+  <div id="pages" hidden><button id="libPrev">上一页</button><span id="libRange"></span><button id="libNext">下一页</button></div>
 </dialog>
 <dialog id="sleepPanel" class="sheet" aria-labelledby="sleepTitle">
   <h2 id="sleepTitle">睡眠定时器<button class="close" aria-label="关闭睡眠定时器">×</button></h2>
@@ -155,6 +223,7 @@ body:has(dialog[open]){overflow:hidden}
 </dialog>
 <main>
 <header>
+  <button id="exitLarge">退出大按键</button>
   <div class="brand"><svg viewBox="0 0 28 28"><path d="M3 12v5m5.5-9v14M14 3v22m5.5-16v10M25 12v4" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round"/></svg>Bedside</div>
   <div class="tools">
     <button class="advanced" id="sleep" aria-label="睡眠定时器" aria-haspopup="dialog" disabled><svg class="line" viewBox="0 0 24 24"><circle cx="12" cy="14" r="8"/><path d="M10 2h4m-2 0v4m6 2 2-2m-8 4v4l3 2"/></svg><span id="remaining"></span></button>
@@ -202,6 +271,7 @@ body:has(dialog[open]){overflow:hidden}
     <select id="zone" aria-label="播放区" disabled><option>等待播放区</option></select>
   </label>
   <div class="right"><span id="status" class="signal">连接中</span>
+    <button id="libraryButton" aria-label="搜索与浏览曲库" aria-haspopup="dialog" hidden disabled><svg viewBox="0 0 24 24" class="line"><circle cx="10.5" cy="10.5" r="7.5"/><path d="m16 16 5 5"/></svg></button>
     <button class="advanced" id="queueButton" aria-label="播放队列" aria-haspopup="dialog" disabled><svg viewBox="0 0 24 24"><path d="M3 4v7l6-3.5Z"/><path class="line" d="M12 7.5h9M3 14h18M3 20h18"/></svg></button>
   </div>
 </footer>
@@ -259,6 +329,15 @@ async function showArt(key){
 }
 $('more').onclick=()=>$('info').showModal();
 $('dismiss').onclick=()=>$('info').close();
+function largeMode(on){
+  document.body.classList.toggle('large',on);
+  $('largeMode').textContent=on?'关闭床头大按键':'开启床头大按键';
+  localStorage.setItem('large',on?'yes':'no');
+  $('info').close();
+}
+$('largeMode').onclick=()=>largeMode(!document.body.classList.contains('large'));
+$('exitLarge').onclick=()=>largeMode(false);
+largeMode(localStorage.getItem('large')==='yes');
 function night(on){
   document.body.classList.toggle('night',on);
   $('night').setAttribute('aria-pressed',String(on));
@@ -292,10 +371,12 @@ function draw(msg=''){
   $('loop').setAttribute('aria-pressed',String(!!z?.loop&&z.loop!=='disabled'));
   $('loop').setAttribute('aria-label',loopText[z?.loop]||'循环播放');
   $('queueButton').disabled=$('sleep').disabled=sending||!z;
+  $('libraryButton').disabled=sending||!z||Date.now()<libraryAfter;
   $('sleep').classList.toggle('active',!!z?.sleep);
   $('remaining').textContent=z?.sleep?countdown(z.sleep):'';
-  if(!z){$('sleepPanel').close();$('queue').close()}
+  if(!z){$('sleepPanel').close();$('queue').close();$('library').close()}
   if($('sleepPanel').open)updateSleep();
+  if($('queue').open)updateQueueSettings();
   $('icon').setAttribute('d',playing?'M6 4h7v24H6zm13 0h7v24h-7z':'M7 5Q7 2 10 3.5L28 14.2Q30.8 16 28 17.8L10 28.5Q7 30 7 27Z');
   $('toggle').setAttribute('aria-label',playing?'暂停':'播放');
   for(const [ctrl,a] of [['previous','previous'],['toggle',playing?'pause':'play'],['next','next']]){
@@ -305,7 +386,7 @@ function draw(msg=''){
 $('zone').onchange=()=>{selected=$('zone').value;localStorage.setItem('zone',selected);$('note').textContent='';draw()};
 async function api(path,data){
   const r=await fetch(path,{method:data?'POST':'GET',headers:{Authorization:'Bearer '+token},
-    body:data?JSON.stringify(data):undefined,signal:AbortSignal.timeout(6500)});
+    body:data?JSON.stringify(data):undefined,signal:AbortSignal.timeout(path==='/library'?19000:6500)});
   if(!r.ok)throw Error(String(r.status));return r.json();
 }
 async function refresh(){
@@ -316,6 +397,8 @@ async function refresh(){
     if(i!==pollId)return;
     advanced=s.api>=3;durations=s.durations||[];maxMinutes=s.maxMinutes||0;
     document.body.classList.toggle('v3',advanced);
+    $('libraryButton').hidden=!(s.api>=4);
+    if($('library').open&&libStatus!==s.library&&!libBusy)libraryStatus(s.library);
     status=s.status;version=s.version;if(status==='ready')items=s.zones;
   }catch(e){if(i!==pollId)return;status=e.message==='401'?'expired':'lost'}
   const msg={offline:'请在电脑打开 Roon',connecting:'连接 Roon',authorizing:'请在 Roon 设置中启用 Bedside Remote',
@@ -378,11 +461,27 @@ $('bar').onblur=cancelScrub;
 
 for(const close of document.querySelectorAll('.sheet .close'))close.onclick=()=>close.closest('dialog').close();
 let queueItems=[],queueSeq=0,queueTimer;
+function updateQueueSettings(){
+  const z=current();
+  const count=Number.isInteger(z?.queueCount)?z.queueCount:queueItems.length;
+  const total=count>queueItems.length&&queueItems.length===100?count+' 首（显示前 100 首）':
+    count===100&&z?.queueCount==null?'前 100 首':count+' 首';
+  $('queueSummary').textContent=[z?.name,total,Number.isFinite(z?.queueSeconds)?'剩余 '+countdown(z.queueSeconds):''].filter(Boolean).join(' · ');
+  $('radio').hidden=typeof z?.radio!=='boolean';
+  $('radio').disabled=sending;
+  $('radio').setAttribute('aria-checked',String(!!z?.radio));
+}
+$('radio').onclick=async()=>{
+  const value=!current().radio;
+  if(!await command('radio',value)){
+    $('queue').close();
+  }
+};
 function renderQueue(){
   const filter=$('filter').value.trim().toLowerCase();
   const list=$('list'),fragment=document.createDocumentFragment();
   const z=current();
-  $('queueSummary').textContent=(z?.name||'')+' · '+(queueItems.length===100?'前 100 首':queueItems.length+' 首');
+  updateQueueSettings();
   for(const [index,item] of queueItems.entries()){
     if(!(item.title+' '+item.artist).toLowerCase().includes(filter))continue;
     const row=document.createElement('button');
@@ -423,11 +522,124 @@ async function loadQueue(){
 }
 $('queueButton').onclick=()=>{
   queueItems=[];$('list').replaceChildren();$('filter').value='';
-  $('queueSummary').textContent=current().name;$('queueHint').hidden=false;
+  updateQueueSettings();$('queueHint').hidden=false;
   $('queueHint').textContent='正在读取队列…';$('queue').showModal();loadQueue();
 };
 $('queue').onclose=()=>{queueSeq++;clearTimeout(queueTimer)};
 $('filter').oninput=renderQueue;
+let libStatus,libBusy=false,libPage,libSeq=0,libraryAfter=0;
+const library=$('library');
+function libMessage(message){
+  $('libHint').textContent=message;$('libHint').hidden=!message;
+}
+function clearLibrary(){
+  library.classList.remove('menu');
+  library.classList.add('compact');
+  libPage=null;$('libRows').replaceChildren();
+  $('libTitle').textContent='音乐资料库';
+  $('pages').hidden=$('libBack').hidden=true;
+}
+function libraryStatus(status){
+  libStatus=status;
+  clearLibrary();
+  $('libSearch').hidden=$('categories').hidden=status!=='ready';
+  $('retryLibrary').hidden=status!=='offline';
+  if(status==='ready')startCategory('albums');
+  else if(status==='authorizing')libMessage('请在电脑 Roon 的「设置 → 扩展」中启用 Bedside Library。完成后这里会自动打开曲库，关闭此页仍可切歌。');
+  else if(status==='offline')libMessage('曲库未连接。请检查 Roon 扩展授权，其他遥控功能仍可使用。');
+  else libMessage('正在连接 Roon 曲库…');
+}
+function renderLibrary(page){
+  libPage=page;
+  $('libTitle').textContent=page.title||'音乐资料库';
+  $('libBack').hidden=!page.back;
+  $('pages').hidden=!page.offset&&!page.more;
+  $('libPrev').disabled=!page.offset;$('libNext').disabled=!page.more;
+  $('libRange').textContent=(page.offset+1)+'–'+Math.min(page.count,page.offset+40)+' / '+page.count;
+  const list=$('libRows');
+  list.replaceChildren();list.scrollTop=0;
+  const hasActions=page.actions||page.rows.some(row=>row.action!=='open');
+  library.classList.toggle('compact',hasActions||!page.rows.length);
+  library.classList.toggle('menu',hasActions&&page.back);
+  libMessage(page.rows.length?(hasActions?'将所选内容添加到当前播放区':''):
+    hasActions?'这个菜单没有可用的插播或队尾选项。':page.count?'本页没有可打开的内容。':'没有找到内容，试试其他关键词。');
+  for(const row of page.rows){
+    const button=document.createElement('button');
+    if(row.action==='open'){
+      button.className='track';
+      const copy=document.createElement('span'),title=document.createElement('b'),
+        subtitle=document.createElement('small'),arrow=document.createElement('i');
+      title.textContent=row.title;subtitle.textContent=row.subtitle;arrow.textContent='›';
+      copy.append(title);if(row.subtitle)copy.append(subtitle);
+      button.append(copy,arrow);
+      button.onclick=()=>browse('open',{index:row.index});
+    }else{
+      button.className='add';
+      button.textContent=row.action==='next'?'下一首播放':'加到队尾';
+      button.onclick=()=>browse('enqueue',{index:row.index,position:row.action});
+    }
+    list.append(button);
+  }
+}
+async function browse(op,options={}){
+  if(libBusy||!current()||!library.open)return;
+  const seq=++libSeq,id=selected;
+  libBusy=true;library.setAttribute('aria-busy','true');
+  $('libRows').inert=true;
+  libMessage(op==='enqueue'?'正在提交…':op==='connect'?'正在连接曲库…':'正在读取…');
+  try{
+    const result=await api('/library',{id,op,revision:libPage?.revision,...options});
+    if(seq!==libSeq||id!==selected)return;
+    if(op==='connect'){
+      libBusy=false;
+      libraryStatus(result.status);
+    }else if(op==='enqueue'){
+      libraryAfter=Date.now()+500;
+      $('libraryButton').disabled=true;
+      setTimeout(()=>{if(current())draw()},520);
+      library.close();notify(result.added==='next'?'已安排下一首播放':'已加到队尾');
+    }else renderLibrary(result);
+  }catch(e){
+    if(seq!==libSeq)return;
+    if(op==='connect')libraryStatus('offline');
+    else if(e.message==='429')libMessage('操作太快，本次未提交。请稍后再点。');
+    else{
+      clearLibrary();
+      libMessage(op==='enqueue'?'结果未确认，请先检查播放队列，避免重复添加。':
+        '无法读取此列表，请重新搜索或选择分类。');
+    }
+  }finally{
+    if(seq===libSeq){
+      libBusy=false;library.setAttribute('aria-busy','false');$('libRows').inert=false;
+    }
+  }
+}
+function startCategory(name){
+  if(libBusy)return;
+  for(const tab of $('categories').children)tab.setAttribute('aria-pressed',String(tab.dataset.category===name));
+  if(name!=='search')$('query').value='';
+  browse('start',{category:name,query:$('query').value.trim()});
+}
+for(const tab of $('categories').children)tab.onclick=()=>startCategory(tab.dataset.category);
+$('libSearch').onsubmit=e=>{
+  e.preventDefault();
+  if(!$('query').value.trim())return;
+  $('query').blur();startCategory('search');
+};
+$('libNext').onclick=()=>browse('forward');
+$('libPrev').onclick=()=>browse('previous');
+$('libBack').onclick=()=>browse('back');
+$('retryLibrary').onclick=()=>browse('connect');
+$('libraryButton').onclick=()=>{
+  $('libZone').textContent=current().name;
+  $('query').value='';
+  library.showModal();libraryStatus('connecting');browse('connect');
+};
+library.onclose=()=>{
+  libSeq++;libBusy=false;libStatus=null;
+  library.setAttribute('aria-busy','false');$('libRows').inert=false;
+  clearLibrary();
+};
 function updateSleep(){
   const z=current();
   $('sleepHint').textContent=z.name+(z.sleep?' · '+countdown(z.sleep)+' 后暂停':'');

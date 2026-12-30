@@ -25,7 +25,10 @@ public final class RemoteService extends Service {
     String message="输入电脑地址与配对码";
     JSONArray zones=new JSONArray();
     int api;
-    String libraryStatus="";
+    String libraryStatus="",version="";
+    int maxMinutes=720,maxTracks=99;
+    JSONArray durations;
+    private String preferred="";
     Bridge connection(){return bridge;}
     boolean fresh(){return running()&&current()!=null&&SystemClock.elapsedRealtime()-received<6500;}
     void reload(){
@@ -64,8 +67,12 @@ public final class RemoteService extends Service {
                 message="正在配对…";
                 startForeground(1,notice(null));
                 try{
-                    if(ip==null||pin==null)throw new IllegalArgumentException();
+                    String token=intent.getStringExtra("token");
+                    if(ip==null||pin==null&&token==null)throw new IllegalArgumentException();
                     bridge=new Bridge(ip);
+                    bridge.token=token;
+                    android.content.SharedPreferences prefs=getSharedPreferences("output",0);
+                    preferred=bridge.base.equals(prefs.getString("computer",""))?prefs.getString("zone",""):"";
                     request(pin,null);
                 }catch(IllegalArgumentException ex){disconnect("请核对地址和配对码");}
             }
@@ -81,7 +88,10 @@ public final class RemoteService extends Service {
         return null;
     }
     void choose(String id){
+        if(!running())return;
         selected=id;
+        if(current()!=null)getSharedPreferences("output",0).edit()
+            .putString("computer",bridge.base).putString("zone",id).apply();
         message=current()==null?"请选择播放区":"已连接 · "+current().optString("name");
         publish();
     }
@@ -124,14 +134,25 @@ public final class RemoteService extends Service {
                     busy=false;commanding=false;failures=0;
                     received=SystemClock.elapsedRealtime();
                     api=state.optInt("api");
+                    version=state.optString("version");
+                    maxMinutes=Math.min(720,state.optInt("maxMinutes",720));
+                    maxTracks=api>=5?Math.min(99,state.optInt("maxTracks",99)):0;
+                    durations=state.optJSONArray("durations");
                     libraryStatus=state.optString("library");
                     zones="ready".equals(state.optString("status"))?state.optJSONArray("zones"):null;
                     if(zones==null)zones=new JSONArray();
+                    if(selected.isEmpty()&&zones.length()>0&&!preferred.isEmpty()){
+                        selected=preferred;preferred="";
+                        if(current()==null)selected="";
+                    }
                     if(selected.isEmpty()&&zones.length()==1&&zones.optJSONObject(0)!=null)
                         selected=zones.optJSONObject(0).optString("id");
-                    message=zones.length()==0?"等待电脑上的 Roon":current()==null?"请选择播放区":"已连接 · "+current().optString("name");
+                    String status=state.optString("status");
+                    String waiting="authorizing".equals(status)?"请在 Roon 扩展中启用 Bedside Remote":
+                        "offline".equals(status)?"请在电脑上打开 Roon":"ready".equals(status)?"没有可用播放区":"正在连接 Roon…";
+                    message=zones.length()==0?waiting:current()==null?"请选择播放区":"已连接 · "+current().optString("name");
                     publish();
-                    main.postDelayed(poll,2500);
+                    main.postDelayed(poll,listener==null?2500:1200);
                 });
             }catch(Exception error){
                 final int code=error instanceof Bridge.Failure?((Bridge.Failure)error).code:0;
@@ -203,7 +224,7 @@ public final class RemoteService extends Service {
     }
     void disconnect(String reason){
         sequence++;bridge=null;selected="";busy=false;commanding=false;failures=0;
-        api=0;libraryStatus="";
+        api=0;libraryStatus="";version="";preferred="";
         main.removeCallbacks(poll);
         zones=new JSONArray();message=reason;
         publish();

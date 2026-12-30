@@ -25,6 +25,16 @@ final class Bridge {
         base="http://"+ip+":17895";
     }
 
+    // Accept only the exact offline pairing format produced by the computer.
+    static Bridge fromLink(String link){
+        java.util.regex.Matcher m=java.util.regex.Pattern.compile(
+            "http://([0-9.]{7,15}):17895/#([A-Za-z0-9_-]{32})").matcher(link.trim());
+        if(!m.matches())throw new IllegalArgumentException();
+        Bridge client=new Bridge(m.group(1));
+        client.token=m.group(2);
+        return client;
+    }
+
     static final class Failure extends IOException {
         final int code;
         Failure(int status) { code=status; }

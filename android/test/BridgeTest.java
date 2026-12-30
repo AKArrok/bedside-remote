@@ -36,6 +36,19 @@ public final class BridgeTest {
         for(String bad:new String[]{"localhost","8.8.8.8","127.0.0.1","10.1.1.1/redirect","10.0.0.1:80",
                 "10.0.0.001","10.0.0.256","172.15.0.1","172.32.1.1","169.254.1.1","10.0.0.1@host"})reject(bad);
         new Bridge("172.16.0.1");new Bridge("172.31.254.1");
+        String fragment="aB_-0123456789012345678901234567";
+        String link="http://10.1.2.3:17895/#"+fragment;
+        Bridge linked=Bridge.fromLink(" "+link+" ");
+        check(linked.base.equals("http://10.1.2.3:17895")&&fragment.equals(linked.token));
+        for(String bad:new String[]{link+"1",link.substring(0,link.length()-1),link.replace("10.1.2.3","8.8.8.8"),
+            link.replace("17895","80"),link.replace("10.1","user@10.1"),link.replace("/#","/pair#"),link+"?other"}){
+            try{Bridge.fromLink(bad);throw new AssertionError();}catch(IllegalArgumentException expected){}
+        }
+        check(TimerInput.total("1","25",720)==85&&TimerInput.total("12","0",720)==720);
+        check(TimerInput.total("","01",720)==1&&TimerInput.total("1","",720)==60);
+        check(TimerInput.total("","",720)<0&&TimerInput.total("0","60",720)<0);
+        check(TimerInput.total("12","01",720)<0&&TimerInput.total("01","00",30)<0);
+        check(TimerInput.total("00","-1",720)<0&&TimerInput.total("1a","1",720)<0);
         Bridge b=new Bridge("10.1.2.3");
         try{b.pair("123");throw new AssertionError();}catch(IllegalArgumentException expected){}
         check(requests==0);
@@ -83,6 +96,6 @@ public final class BridgeTest {
         check(!Bridge.allowed("pause",actions,6500));
         check(!Bridge.allowed("play",actions,50));
         check(!Bridge.allowed("unsafe",actions,50));
-        System.out.println("PASS local endpoints, pairing, command, artwork, queue, signal, collection, library, redirects, stale controls");
+        System.out.println("PASS links, timer bounds, local endpoints, pairing, command, artwork, queue, signal, collection, library, redirects, stale controls");
     }
 }

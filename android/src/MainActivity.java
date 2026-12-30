@@ -18,7 +18,7 @@ public final class MainActivity extends Activity {
     private ScrollView scroll;
     private Bitmap mural;
     private TextView status;
-    private Button connect;
+    private Button connect,link;
     private EditText ip,pin;
     private String signature="";
     private final ServiceConnection connection=new ServiceConnection(){
@@ -28,7 +28,7 @@ public final class MainActivity extends Activity {
             refresh();
         }
         public void onServiceDisconnected(ComponentName name){
-            panels.hide();remote=null;connect.setEnabled(false);player.setVisibility(View.GONE);entry.setVisibility(View.VISIBLE);form.setVisibility(View.VISIBLE);choices.removeAllViews();signature="";
+            panels.hide();remote=null;connect.setEnabled(false);link.setEnabled(false);player.setVisibility(View.GONE);entry.setVisibility(View.VISIBLE);form.setVisibility(View.VISIBLE);choices.removeAllViews();signature="";
             status.setText("遥控服务已断开，请重新打开应用");
         }
     };
@@ -128,6 +128,8 @@ public final class MainActivity extends Activity {
         pin.setOnEditorActionListener((v,id,e)->{if(connect.isEnabled())connect();return true;});
         connect=button(form,"连接并开启锁屏遥控",true,v->connect());
         connect.setEnabled(false);
+        link=button(form,"使用二维码链接",false,v->linkDialog());
+        link.setEnabled(false);link.setBackground(press(Color.TRANSPARENT,14));link.setTextColor(MINT);
         label(form,"手机只负责遥控，音乐从电脑播放。",14,MUTED);
         choices=column(entry);
         player=column(root);
@@ -135,17 +137,39 @@ public final class MainActivity extends Activity {
         player.setLayoutParams(new LinearLayout.LayoutParams(-1,-2,1));
         panels=new Panels(this,player);
     }
+    private void linkDialog(){
+        EditText url=new EditText(this);
+        url.setSingleLine();url.setHint("粘贴完整配对链接");url.setContentDescription("完整配对链接");
+        url.setSaveEnabled(false);url.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);
+        url.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        android.app.AlertDialog d=new android.app.AlertDialog.Builder(this)
+            .setTitle("使用二维码链接").setMessage("用手机相机识别电脑二维码，复制完整链接并粘贴。链接包含遥控权限，请勿分享。")
+            .setView(url).setPositiveButton("连接",null).setNegativeButton("取消",null).create();
+        d.getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
+        d.show();
+        d.getButton(android.app.AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{
+            String raw=url.getText().toString().trim();
+            Bridge client;
+            try{client=Bridge.fromLink(raw);}catch(IllegalArgumentException e){url.setError("请使用电脑显示的完整局域网链接");return;}
+            if(remote==null||remote.running()){d.dismiss();return;}
+            String host=android.net.Uri.parse(client.base).getHost();
+            ip.setText(host);url.setText("");d.dismiss();start(host,null,client.token);
+        });
+    }
     private void connect(){
         String host=ip.getText().toString().trim(), code=pin.getText().toString();
         try{new Bridge(host);}catch(IllegalArgumentException e){ip.setError("请输入局域网 IPv4，不含端口");return;}
         if(!code.matches("[0-9]{6}")){pin.setError("请输入六位数字");return;}
+        start(host,code,null);
+    }
+    private void start(String host,String code,String token){
         getPreferences(0).edit().putString("host",host).apply();
         if(Build.VERSION.SDK_INT>=33&&checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)!=0)
             requestPermissions(new String[]{android.Manifest.permission.POST_NOTIFICATIONS},1);
         getSystemService(android.view.inputmethod.InputMethodManager.class).hideSoftInputFromWindow(pin.getWindowToken(),0);
-        connect.setEnabled(false);pin.setText("");status.setText("正在连接…");
+        connect.setEnabled(false);link.setEnabled(false);pin.setText("");status.setText("正在连接…");
         startForegroundService(new Intent(this,RemoteService.class).setAction(RemoteService.CONNECT)
-            .putExtra("ip",host).putExtra("pin",code));
+            .putExtra("ip",host).putExtra("pin",code).putExtra("token",token));
     }
     private void refresh(){
         boolean active=remote.running();
@@ -155,7 +179,7 @@ public final class MainActivity extends Activity {
         entry.setVisibility(ready?View.GONE:View.VISIBLE);
         form.setVisibility(active?View.GONE:View.VISIBLE);
         player.setVisibility(ready?View.VISIBLE:View.GONE);
-        connect.setEnabled(!active);
+        connect.setEnabled(!active);link.setEnabled(!active);
         status.setText("输入电脑地址与配对码".equals(remote.message)?"连接电脑":remote.message);
         StringBuilder names=new StringBuilder(active?"on":"off");
         for(int i=0;i<remote.zones.length();i++){
@@ -183,7 +207,7 @@ public final class MainActivity extends Activity {
     @Override protected void onStop(){
         panels.hide();
         if(remote!=null)remote.listener=null;
-        remote=null;connect.setEnabled(false);
+        remote=null;connect.setEnabled(false);link.setEnabled(false);
         unbindService(connection);super.onStop();
     }
     @Override protected void onDestroy(){panels.destroy();super.onDestroy();}

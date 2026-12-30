@@ -13,6 +13,7 @@ final class NowPlaying extends LinearLayout {
     private final Panels panel;
     final ImageView cover;
     private final TextView title,artist,left,right,output,sleepTime,brand;
+    private final Icon mark,exitLarge;
     private final Icon prev,toggle,next,shuffle,loop,heart,night,timer,library,queue,books;
     private final SeekBar seek;
     private final LinearLayout transport,content;
@@ -54,7 +55,9 @@ final class NowPlaying extends LinearLayout {
         content=a.column(null);
         if(!landscape)addView(content,new LayoutParams(-1,-2,1));
         LinearLayout head=row(content);
-        Icon mark=icon(head,"mark","",22,25,()->{});
+        exitLarge=icon(head,"down","退出床头大按键",24,46,()->large(false));
+        exitLarge.setBackground(a.press(0x20ffffff,23));exitLarge.color(MINT);
+        mark=icon(head,"mark","",22,25,()->{});
         mark.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);mark.setClickable(false);mark.setFocusable(false);
         mark.color(MINT);
         brand=text(head,"Bedside",21,WHITE);brand.setTypeface(Typeface.DEFAULT_BOLD);
@@ -149,6 +152,8 @@ final class NowPlaying extends LinearLayout {
     boolean large(){return large;}
     void large(boolean on){large=on;mode("large",large);layoutKeys();}
     private void layoutKeys(){
+        mark.setVisibility(large?GONE:VISIBLE);
+        exitLarge.setVisibility(large?VISIBLE:GONE);
         int height=landscape?62:large?100:76;
         boolean compact=getResources().getDisplayMetrics().widthPixels<dp(360);
         if(compact&&!large)height=66;
@@ -225,7 +230,7 @@ final class NowPlaying extends LinearLayout {
             }
             public void onStopTrackingTouch(SeekBar bar){
                 dragging=false;
-                if(!zone.equals(dragZone)||!track.equals(dragTrack)){panel.toast("播放区或歌曲已变，取消跳转");return;}
+                if(!bar.isEnabled()||!zone.equals(dragZone)||!track.equals(dragTrack)){panel.toast("播放区或歌曲已变，取消跳转");return;}
                 panel.command("seek",bar.getProgress(),dragTrack);
             }
         });
@@ -244,7 +249,11 @@ final class NowPlaying extends LinearLayout {
             seek.setMax(Math.max(1,length-1));seek.setProgress(Math.max(0,pos));
             left.setText(Panels.time(pos));right.setText(Panels.time(length));
         }
-        seek.setEnabled(api>=3&&z.optBoolean("seekable"));
+        boolean seekable=api>=3&&z.optBoolean("seekable");
+        if(dragging&&(!seekable||!zone.equals(dragZone)||!track.equals(dragTrack))){
+            dragTrack=null;dragging=false;
+        }
+        seek.setEnabled(seekable);
         boolean pause=service.allowed("pause");
         toggle.kind(pause?"pause":"play",pause?"暂停":"播放");
         toggle.setEnabled(pause||service.allowed("play"));
@@ -259,7 +268,7 @@ final class NowPlaying extends LinearLayout {
         timer.setEnabled(api>=3);
         String remaining=z.optInt("sleep")>0?Panels.time(z.optInt("sleep")):z.optInt("sleepTracks")>0?z.optInt("sleepTracks")+" 首":"";
         timer.color(remaining.isEmpty()?WHITE:MINT);
-        brand.setVisibility(!remaining.isEmpty()&&getResources().getDisplayMetrics().widthPixels<dp(350)?INVISIBLE:VISIBLE);
+        brand.setVisibility(!remaining.isEmpty()&&getResources().getDisplayMetrics().widthPixels<dp(large?380:350)?INVISIBLE:VISIBLE);
         sleepTime.setText(remaining);sleepTime.setVisibility(remaining.isEmpty()?GONE:VISIBLE);
         queue.setEnabled(api>=3);library.setEnabled(api>=4);
         heart.setEnabled(!z.isNull("favorite")&&!z.optString("title").isEmpty());

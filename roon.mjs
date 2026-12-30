@@ -7,7 +7,7 @@ const transport = 'com.roonlabs.transport:2/';
 const ping = 'com.roonlabs.ping:1';
 const extension = {
   extension_id: 'local.bedside.remote', display_name: 'Bedside Remote',
-  display_version: '0.4.0', publisher: 'Bedside', email: 'local@bedside.invalid',
+  display_version: '0.5.0', publisher: 'Bedside', email: 'local@bedside.invalid',
   required_services: [transport.slice(0,-1)], optional_services: [], provided_services: [ping]
 };
 export const browseService = 'com.roonlabs.browse:1';

@@ -7,7 +7,8 @@ import { dirname,join } from 'node:path';
 import { createRequire } from 'node:module';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { Remote,actions,portFromLog,capabilities } from './roon.mjs';
-import { SleepTimers,durations,maxMinutes } from './sleep.mjs';
+import { SleepTimers,durations,maxMinutes,maxTracks,canCount } from './sleep.mjs';
+import { readSignal } from './signal.mjs';
 import { Library } from './library.mjs';
 
 const root=dirname(fileURLToPath(import.meta.url));
@@ -27,7 +28,7 @@ function startLibrary(){
   return {status:library.client.status};
 }
 const timers=new SleepTimers();
-const commands=[...actions,'seek','shuffle','loop','radio','playFrom','sleep'];
+const commands=[...actions,'seek','shuffle','loop','radio','playFrom','sleep','sleepTracks'];
 const token=randomBytes(24).toString('base64url');
 const host=process.argv[2] || '127.0.0.1';
 const wifi=Object.entries(networkInterfaces()).flatMap(([nic,ips])=>
@@ -53,12 +54,12 @@ function snapshot(){
     album:z.now_playing?.three_line?.line3||'',art:z.now_playing?.image_key||'',
     length:z.now_playing?.length,position:z.now_playing?.seek_position,
     actions:actions.filter(a=>z['is_'+a+'_allowed']),
-    ...capabilities(z),sleep:timers.remaining(z)
+    ...capabilities(z),sleep:timers.remaining(z),sleepTracks:timers.count(z),canCount:canCount(z)
   }));
-  return {status:remote.status,version:remote.version,zones,durations,maxMinutes,api:4,
+  return {status:remote.status,version:remote.version,zones,durations,maxMinutes,maxTracks,api:5,
     library:library?.client.status||'idle'};
 }
-let busy=false, last=0;
+let busy=false, last=0, lastTimer=0;
 const server=createServer(async(req,res)=>{
   res.setHeader('Cache-Control','no-store');
   res.setHeader('Referrer-Policy','no-referrer');
@@ -77,6 +78,11 @@ const server=createServer(async(req,res)=>{
     return json(200,{token});
   }
   if(req.headers.authorization!=='Bearer '+token)return json(401);
+  if(req.method==='GET'&&req.url.startsWith('/signal/')){
+    const zone=remote.zones.find(z=>req.url==='/signal/'+encodeURIComponent(z.zone_id));
+    if(!zone||remote.status!=='ready')return json(404);
+    return json(200,{path:readSignal(remote.zones,zone.zone_id)});
+  }
   if(req.method==='GET'&&req.url.startsWith('/queue/')){
     const zone=remote.zones.find(z=>req.url==='/queue/'+encodeURIComponent(z.zone_id));
     if(!zone||remote.status!=='ready')return json(404);
@@ -119,14 +125,22 @@ const server=createServer(async(req,res)=>{
         catch{return json(409)}
       }
     }else if(!commands.includes(action))return json(400);
-    if(busy||Date.now()-last<450)return json(429);
-    busy=true;last=Date.now();
+    const timerRequest=req.url==='/command'&&['sleep','sleepTracks'].includes(action);
+    if(busy||Date.now()-(timerRequest?lastTimer:last)<450)return json(429);
+    busy=true;
+    if(timerRequest)lastTimer=Date.now();
+    else last=Date.now();
     try{
       if(req.url==='/library')return json(200,await library.run(input));
       if(action==='sleep')timers.set(remote.zone(id),value);
+      else if(action==='sleepTracks'){
+        await remote.refresh();
+        timers.setTracks(remote.zone(id),value,track);
+      }
       else {
         if(action==='seek')await remote.refresh();
         await remote.control(id,action,value,track);
+        if(['seek','previous','next','playFrom'].includes(action))timers.cancelTracks(id);
         await remote.refresh().catch(()=>{});
       }
       return json(200,{ok:true});
@@ -155,7 +169,7 @@ for(;;){
     await remote.connect();
     console.log('Ready. Zones:',remote.zones.length);
     while(remote.status==='ready'){
-      await sleep(1200);
+      await sleep(timers.interval());
       if(!busy&&remote.status==='ready'){
         await remote.refresh();
         if(!busy&&timers.entries.size){

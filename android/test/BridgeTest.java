@@ -1,0 +1,68 @@
+package local.bedside.remote;
+
+import java.io.*;
+import java.net.*;
+import java.nio.charset.StandardCharsets;
+
+// JVM-only contract test. No Android device or network connection is used.
+public final class BridgeTest {
+    static Stub last;
+    static int requests;
+    static int status=200;
+    static final class Stub extends HttpURLConnection {
+        ByteArrayOutputStream body=new ByteArrayOutputStream();
+        Stub(URL url){super(url);requests++;}
+        public void connect(){}
+        public void disconnect(){}
+        public boolean usingProxy(){return false;}
+        public OutputStream getOutputStream(){return body;}
+        public InputStream getInputStream(){
+            return new ByteArrayInputStream("{\"ok\":true}".getBytes(StandardCharsets.UTF_8));
+        }
+        public int getResponseCode(){return status;}
+    }
+    static void check(boolean result){ if(!result)throw new AssertionError(); }
+    static void reject(String host){
+        try{new Bridge(host);throw new AssertionError();}catch(IllegalArgumentException expected){}
+    }
+    public static void main(String[] args) throws Exception {
+        URL.setURLStreamHandlerFactory(protocol -> new URLStreamHandler(){
+            protected URLConnection openConnection(URL u){throw new AssertionError();}
+            protected URLConnection openConnection(URL u,Proxy proxy){
+                check(proxy==Proxy.NO_PROXY);
+                return last=new Stub(u);
+            }
+        });
+        for(String bad:new String[]{"localhost","8.8.8.8","127.0.0.1","10.1.1.1/redirect","10.0.0.1:80",
+                "10.0.0.001","10.0.0.256","172.15.0.1","172.32.1.1","169.254.1.1","10.0.0.1@host"})reject(bad);
+        new Bridge("172.16.0.1");new Bridge("172.31.254.1");
+        Bridge b=new Bridge("10.1.2.3");
+        try{b.pair("123");throw new AssertionError();}catch(IllegalArgumentException expected){}
+        check(requests==0);
+        b.pair("123456");
+        check(last.getRequestMethod().equals("POST")&&!last.getInstanceFollowRedirects());
+        check(last.getRequestProperty("Origin").equals(b.base));
+        check(last.getRequestProperty("X-Pair-Code").equals("123456"));
+        check(last.getURL().getPath().equals("/pair"));
+        check(last.getRequestProperty("Authorization")==null);
+        b.token="mock_session_data_42";
+        b.state();
+        check(last.getRequestMethod().equals("GET")&&last.getURL().getPath().equals("/state"));
+        check(last.getRequestProperty("Authorization").equals("Bearer "+b.token));
+        String payload="{\"id\":\"desk\",\"action\":\"pause\"}";
+        b.command(payload);
+        check(last.body.toString("UTF-8").equals(payload)&&last.getURL().getPath().equals("/command"));
+        for(int error:new int[]{302,401,403,409,429,503}){
+            status=error;
+            int before=requests;
+            try{b.command(payload);throw new AssertionError();}catch(Bridge.Failure ex){check(ex.code==error);}
+            check(requests==before+1);
+        }
+        String[] actions={"next","pause","unsafe"};
+        check(Bridge.allowed("next",actions,500));
+        check(!Bridge.allowed("pause",actions,6500));
+        check(!Bridge.allowed("play",actions,50));
+        check(!Bridge.allowed("unsafe",actions,50));
+        System.out.println("PASS local endpoints, pairing, state, command, redirects, no retries, stale controls");
+    }
+}

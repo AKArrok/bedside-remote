@@ -160,6 +160,21 @@ body.large nav button:not(#toggle),body.large #toggle{width:100%;height:clamp(90
 #radio[aria-checked=true] i{background:var(--accent)}
 #radio[aria-checked=true] i:before{transform:translateX(18px);background:#112017}
 @media(max-height:540px){.sheet{max-height:98dvh;padding-block:10px}.duration{min-height:44px}.sheet p{margin:0 0 6px}}
+#info{max-height:92dvh;overflow:auto}
+#pathPanel{margin:12px 0 20px;border-top:1px solid #ffffff21;padding-top:16px}
+#pathPanel h3{font-size:18px;margin:0 0 8px}
+#pathText,#trackHelp{font-size:14px;line-height:1.5;color:var(--muted);margin:8px 0}
+#source{font-size:17px;font-weight:600;color:var(--accent)}
+#steps{margin:15px 0 0;padding:0 0 0 8px;list-style:none}
+#steps li{padding:0 0 14px 17px;border-left:1px solid #ffffff38;position:relative}
+#steps li:before{position:absolute;left:-5px;top:6px;width:9px;height:9px;background:var(--accent);border-radius:50%;content:''}
+#steps li:last-child{border-color:transparent;padding-bottom:0}
+#steps small{display:block;color:var(--muted);margin-top:2px;font-size:14px}
+#tracksForm{display:flex;align-items:center;gap:8px;margin:6px 0}
+#tracksForm button,#tracksForm input{min-height:46px;border:0;border-radius:12px;background:#ffffff12;text-align:center}
+#tracksForm button{flex:1;font-weight:600;color:var(--accent)}
+#tracksForm input{width:52px}
+#trackOptions{margin-bottom:10px}
 </style>
 <body><div class="haze"></div><div class="shade"></div>
 <dialog id="pairing" aria-labelledby="pairTitle">
@@ -175,6 +190,12 @@ body.large nav button:not(#toggle),body.large #toggle{width:100%;height:clamp(90
   <h2>播放详情<button id="dismiss" aria-label="关闭"><svg viewBox="0 0 24 24" class="line"><path d="M6 6l12 12M6 18L18 6"/></svg></button></h2>
   <dl><dt>曲目</dt><dd id="trackName"></dd><dt>艺人</dt><dd id="trackArtist"></dd><dt>专辑</dt><dd id="album"></dd><dt>播放设备</dt><dd id="deviceName"></dd><dt>播放器</dt><dd id="version">Roon</dd></dl>
   <button id="largeMode">开启床头大按键</button>
+  <section id="pathPanel" hidden>
+    <h3>最近的信号路径</h3>
+    <div id="source"></div>
+    <p id="pathText" role="status"></p>
+    <ol id="steps"></ol>
+  </section>
 </dialog>
 <dialog id="queue" class="sheet" aria-labelledby="queueTitle">
   <h2 id="queueTitle">播放队列<button class="close" aria-label="关闭播放队列">×</button></h2>
@@ -206,6 +227,14 @@ body.large nav button:not(#toggle),body.large #toggle{width:100%;height:clamp(90
   <h2 id="sleepTitle">睡眠定时器<button class="close" aria-label="关闭睡眠定时器">×</button></h2>
   <p>到时仅暂停当前播放区。手机可以锁屏，请保持电脑和遥控服务运行。</p>
   <div id="sleepHint" role="status"></div>
+  <section id="trackOptions" hidden>
+    <form id="tracksForm">
+      <button type="button" id="endTrack">本首播完</button>
+      <input id="trackCount" type="text" inputmode="numeric" aria-label="播放首数，含本首" maxlength="2" value="3" autocomplete="off">
+      <button id="startTracks">首后暂停</button>
+    </form>
+    <p id="trackHelp"></p>
+  </section>
   <div id="durations"></div>
   <button id="customSleep" class="duration">自定义时长</button>
   <form id="customForm" hidden novalidate>
@@ -327,7 +356,30 @@ async function showArt(key){
     cover.src=url;coverURL=url;art.classList.add('loaded');
   }catch{if(url)URL.revokeObjectURL(url);if(seq===attempt)tryAfter=Date.now()+30000}
 }
-$('more').onclick=()=>$('info').showModal();
+let pathSeq=0,maxTracks=0,hasSignal=false;
+async function showPath(){
+  const seq=++pathSeq,id=selected;
+  $('pathPanel').hidden=!hasSignal||!current();
+  $('steps').replaceChildren();$('source').textContent='';
+  if($('pathPanel').hidden)return;
+  $('pathText').textContent='正在读取播放设备记录…';
+  try{
+    const {path}=await api('/signal/'+encodeURIComponent(id));
+    if(seq!==pathSeq||id!==selected)return;
+    if(!path)throw Error();
+    $('source').textContent=[path.format,path.rate,path.bits+' bit',path.channels+' 声道'].join(' · ');
+    $('pathText').textContent=path.at+' 的设备记录'+(path.quality?' · '+path.quality:'')+'。可能来自上一首，位深为 Roon 记录的信号位深。';
+    for(const step of path.stages){
+      const li=document.createElement('li'),value=document.createElement('small');
+      li.textContent=step.name;
+      if(step.detail){value.textContent=step.detail;li.append(value)}
+      $('steps').append(li);
+    }
+  }catch{
+    if(seq===pathSeq)$('pathText').textContent='没有匹配这台设备的记录，可在 Roon 查看当前信号路径。';
+  }
+}
+$('more').onclick=()=>{showPath();$('info').showModal();$('info').scrollTop=0};
 $('dismiss').onclick=()=>$('info').close();
 function largeMode(on){
   document.body.classList.toggle('large',on);
@@ -372,8 +424,9 @@ function draw(msg=''){
   $('loop').setAttribute('aria-label',loopText[z?.loop]||'循环播放');
   $('queueButton').disabled=$('sleep').disabled=sending||!z;
   $('libraryButton').disabled=sending||!z||Date.now()<libraryAfter;
-  $('sleep').classList.toggle('active',!!z?.sleep);
-  $('remaining').textContent=z?.sleep?countdown(z.sleep):'';
+  $('sleep').classList.toggle('active',!!(z?.sleep||z?.sleepTracks));
+  $('remaining').textContent=z?.sleep?countdown(z.sleep):z?.sleepTracks?z.sleepTracks+' 首':'';
+  if(!z&&$('info').open){pathSeq++;$('pathPanel').hidden=true}
   if(!z){$('sleepPanel').close();$('queue').close();$('library').close()}
   if($('sleepPanel').open)updateSleep();
   if($('queue').open)updateQueueSettings();
@@ -396,6 +449,7 @@ async function refresh(){
     const s=await api('/state');
     if(i!==pollId)return;
     advanced=s.api>=3;durations=s.durations||[];maxMinutes=s.maxMinutes||0;
+    hasSignal=s.api>=5;maxTracks=s.api>=5?s.maxTracks||0:0;
     document.body.classList.toggle('v3',advanced);
     $('libraryButton').hidden=!(s.api>=4);
     if($('library').open&&libStatus!==s.library&&!libBusy)libraryStatus(s.library);
@@ -642,9 +696,28 @@ library.onclose=()=>{
 };
 function updateSleep(){
   const z=current();
-  $('sleepHint').textContent=z.name+(z.sleep?' · '+countdown(z.sleep)+' 后暂停':'');
-  $('cancelSleep').hidden=!z.sleep;
+  $('sleepHint').textContent=z.name+(z.sleep?' · '+countdown(z.sleep)+' 后暂停':z.sleepTracks?' · 剩余 '+z.sleepTracks+' 首（含本首）':'');
+  $('cancelSleep').hidden=!z.sleep&&!z.sleepTracks;
+  $('trackOptions').hidden=!maxTracks||!$('customForm').hidden;
+  $('endTrack').disabled=$('startTracks').disabled=$('trackCount').disabled=!z.canCount;
+  $('trackHelp').textContent=z.canCount?'含本首，1–99 首。检测到换曲后暂停，可能听到下一首开头。手动切歌或拖动会取消计数。':'需要有播放进度和时长的曲目。';
 }
+async function countSleep(count){
+  if(sending||!current()?.canCount||!Number.isInteger(count)||count<1||count>maxTracks)return;
+  const track=current().track;
+  $('sleepPanel').close();
+  if(await command('sleepTracks',count,track))notify('听完 '+count+' 首后暂停（含本首）');
+}
+$('endTrack').onclick=()=>countSleep(1);
+$('trackCount').oninput=()=>$('trackCount').setCustomValidity('');
+$('tracksForm').onsubmit=e=>{
+  e.preventDefault();
+  const input=$('trackCount');
+  if(!/^[1-9]\d?$/.test(input.value)){
+    input.setCustomValidity('请输入 1 到 99 的整数');input.reportValidity();return;
+  }
+  countSleep(Number(input.value));
+};
 async function setSleep(minutes){
   if(sending)return;
   $('sleepPanel').close();
@@ -655,10 +728,11 @@ function customView(show){
   $('clockError').hidden=true;
   $('durations').hidden=show;
   $('customSleep').hidden=show||!maxMinutes;
+  $('trackOptions').hidden=show||!maxTracks;
   if(show){
     const last=Number(localStorage.getItem('sleepMinutes'))||20;
     $('hours').value=Math.floor(last/60);$('minutes').value=last%60;
-    $('startSleep').textContent=current().sleep?'重新定时':'开始定时';
+    $('startSleep').textContent=current().sleep||current().sleepTracks?'重新定时':'开始定时';
     $('hours').select();
   }
 }

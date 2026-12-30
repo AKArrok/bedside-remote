@@ -21,7 +21,15 @@ python Bedside.pyw 1
 
 第二个命令中的 1 表示网卡编号。还可在编号后加手机的局域网 IPv4 地址，仅允许该来源和绑定的电脑地址访问。脚本不会自行修改系统防火墙。如果手机访问超时，请检查网卡、网络隔离和端口 17895 的入站限制。
 
-## 0.4 新增功能
+## 0.5 床头遥控
+
+网页端的两项新功能需要新版电脑服务。升级时先停止原服务，再启动并重新配对。电脑端需保持唤醒。
+
+- **按首暂停**　打开定时器，选「本首播完」或输入 1–99 首，包含正在播放的一首。和按分钟定时相互替换。只有 Roon 提供有效时长和进度时可用。电脑观察换曲后请求暂停，可能短暂听到下一首，特别是启用交叉淡化时。单曲循环按末尾回到开头计一次，队列自然停止会结束计数。使用 Bedside 手动跳曲、定位或更换输出会取消计数。直接在其他客户端操作时，接近曲尾的跳转可能被识别为换曲。
+- **音频规格与路径**　点击曲名右侧圆点，查看设备最近的记录。电脑按需读取本机 Roon 当前日志末尾最多 3 MiB，只返回记录时间、信号规格与可识别的处理步骤。分组输出、重名设备或记录缺失时不猜测。日志由设备名匹配，没有曲目唯一标识。位深指 Roon 记录的信号位深，最终 DAC 工作状态请在设备上核对。
+- **安卓锁屏遥控**　可选的 [Android 客户端](android/README.md) 使用系统媒体会话和前台服务。输入电脑的局域网 IPv4 和六位配对码即可控制上一首、播放、暂停和下一首。完整曲库、路径和定时器在网页端。实际锁屏显示和后台保活待真机确认。
+
+## 曲库和播放区
 
 - 点击曲名旁的圆点菜单，选择「开启床头大按键」。手机会记住这个选择。主控制区只保留上首、播放或暂停和下首，左上角可以退出。这个模式也能在旧版电脑服务上使用。
 - 右下角打开队列。播放区提供数据时显示剩余曲数、时长及 Roon Radio 开关。开启后，队列结束时 Roon 可以继续推荐歌曲。开关会更改该播放区的实际设置，打开网页不会改变它。
@@ -52,8 +60,10 @@ python Bedside.pyw 1
 | server.mjs | 网卡选择、配对、会话校验、指令限制和封面代理 |
 | library.mjs | Roon 曲库分层浏览、分页、搜索、列表校验与入队 |
 | sleep.mjs | 播放区计时、输出设备核对与到期暂停 |
+| signal.mjs | 从设备最近的信号记录提取音频规格和处理步骤 |
+| android/ | Android 锁屏遥控、配对与前台服务 |
 | remote.html | 原生移动网页、封面取色、夜间模式与多播放区选择 |
 | Bedside.pyw | Windows 二维码与配对码窗口 |
-| roon.test.mjs、library.test.mjs | 内存模拟协议测试，不访问真实播放器 |
+| roon.test.mjs、library.test.mjs、p0.test.mjs | 内存模拟协议与行为测试，不访问真实播放器 |
 
-运行 `node --test roon.test.mjs library.test.mjs` 执行协议测试。接口参考 [Roon API](https://github.com/RoonLabs/node-roon-api)、[Transport](https://github.com/RoonLabs/node-roon-api-transport)、[Browse](https://roonlabs.github.io/node-roon-api/RoonApiBrowse.html) 和 [Image](https://github.com/RoonLabs/node-roon-api-image)。
+运行 `node --test roon.test.mjs library.test.mjs p0.test.mjs` 执行协议测试。接口参考 [Roon API](https://github.com/RoonLabs/node-roon-api)、[Transport](https://github.com/RoonLabs/node-roon-api-transport)、[Browse](https://roonlabs.github.io/node-roon-api/RoonApiBrowse.html) 和 [Image](https://github.com/RoonLabs/node-roon-api-image)。

@@ -9,3 +9,9 @@ bedside-library.json
 *.jpeg
 __pycache__/
 node_modules/
+android/build/
+*.jks
+*.keystore
+*.apk
+*.idsig
+*.class

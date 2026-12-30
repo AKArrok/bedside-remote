@@ -1,0 +1,83 @@
+package local.bedside.remote;
+
+import java.io.*;
+import java.net.*;
+import java.nio.charset.StandardCharsets;
+import java.util.Arrays;
+
+// Only direct private IPv4 endpoints. Never follow a redirect with a pairing
+// code or bearer token. Fixed-length streaming prevents transparent POST retry.
+final class Bridge {
+    final String base;
+    String token;
+
+    Bridge(String address) {
+        String ip = address.trim();
+        String[] parts = ip.split("\\.", -1);
+        if (parts.length != 4) throw new IllegalArgumentException();
+        for (String part : parts) {
+            if (!part.matches("0|[1-9][0-9]{0,2}") || Integer.parseInt(part)>255)
+                throw new IllegalArgumentException();
+        }
+        int second=Integer.parseInt(parts[1]);
+        if (!(ip.startsWith("192.168.") || ip.startsWith("10.") ||
+            (parts[0].equals("172") && second>=16 && second<=31))) throw new IllegalArgumentException();
+        base="http://"+ip+":17895";
+    }
+
+    static final class Failure extends IOException {
+        final int code;
+        Failure(int status) { code=status; }
+    }
+
+    String pair(String pin) throws IOException {
+        if (!pin.matches("[0-9]{6}")) throw new IllegalArgumentException();
+        return exchange("/pair",pin,"");
+    }
+
+    String state() throws IOException { return exchange("/state",null,null); }
+
+    String command(String json) throws IOException { return exchange("/command",null,json); }
+
+    private String exchange(String path,String pin,String body) throws IOException {
+        HttpURLConnection c=(HttpURLConnection)new URL(base+path).openConnection(Proxy.NO_PROXY);
+        try {
+            c.setUseCaches(false);
+            c.setInstanceFollowRedirects(false);
+            c.setConnectTimeout(3500);
+            c.setReadTimeout(6500);
+            c.setRequestProperty("Accept","application/json");
+            if (pin!=null) c.setRequestProperty("X-Pair-Code",pin);
+            else {
+                if (token==null || !token.matches("[A-Za-z0-9_-]{16,128}")) throw new Failure(401);
+                c.setRequestProperty("Authorization","Bearer "+token);
+            }
+            if (body!=null) {
+                byte[] payload=body.getBytes(StandardCharsets.UTF_8);
+                c.setRequestMethod("POST");
+                c.setRequestProperty("Origin",base);
+                c.setRequestProperty("Content-Type","application/json");
+                c.setDoOutput(true);
+                c.setFixedLengthStreamingMode(payload.length);
+                try(OutputStream out=c.getOutputStream()){ out.write(payload); }
+            }
+            int status=c.getResponseCode();
+            if (status!=200) throw new Failure(status);
+            try(InputStream in=c.getInputStream(); ByteArrayOutputStream out=new ByteArrayOutputStream()){
+                byte[] buffer=new byte[4096];
+                int n;
+                while ((n=in.read(buffer))!=-1) {
+                    if (out.size()+n>1024*1024) throw new IOException();
+                    out.write(buffer,0,n);
+                }
+                return out.toString("UTF-8");
+            }
+        } finally { c.disconnect(); }
+    }
+
+    static boolean allowed(String op, String[] actions, long ageMs) {
+        return ageMs>=0 && ageMs<6500 &&
+            Arrays.asList("previous","play","pause","next").contains(op) &&
+            Arrays.asList(actions).contains(op);
+    }
+}

@@ -12,16 +12,18 @@ import org.json.*;
 // Native foreground controls. Slow artwork and browse requests never block
 // the service's playback / lock-screen worker.
 final class Panels {
-    private static final int WHITE=0xfff6f7fa,MINT=0xffa1e7c2,MUTED=0xffbdc9d4;
+    private static final int WHITE=0xfffaf7f4,ACCENT=0xffffbd89,MUTED=0xffc6bfba;
     private final MainActivity a;
     private final ExecutorService io=Executors.newSingleThreadExecutor();
     private final ExecutorService images=Executors.newSingleThreadExecutor();
     private final ExecutorService thumbs=Executors.newFixedThreadPool(2);
     private final NowPlaying screen;
-    private final ImageView cover;
     private LinearLayout body;
     private android.app.Dialog dialog;
-    private String zone="",art="";
+    private String zone="";
+    private Bitmap displayed;
+    private volatile String previewKey="";
+    private int previewEpoch;
     private volatile int generation;
     private boolean busy;
     private boolean recent;
@@ -36,7 +38,7 @@ final class Panels {
 
     Panels(MainActivity activity,LinearLayout player){
         a=activity;
-        screen=new NowPlaying(a,this,player);cover=screen.cover;
+        screen=new NowPlaying(a,this,player);
     }
     void viewport(int width,int height){screen.fit(width,height);}
     private LinearLayout card(){
@@ -53,11 +55,16 @@ final class Panels {
     }
     void options(){
         panel("播放详情");
-        LinearLayout summary=card();
-        TextView status=compact(summary,"",13,MINT);
-        TextView track=compact(summary,"",22,WHITE);
-        TextView artist=compact(summary,"",15,MUTED);
-        TextView output=compact(summary,"",15,MINT);
+        TextView status=compact(body,"",13,ACCENT);
+        LinearLayout summary=row(body);summary.setGravity(Gravity.CENTER_VERTICAL);
+        summary.setPadding(0,a.dp(12),0,a.dp(12));
+        Sleeve mini=new Sleeve(a,11);
+        LinearLayout.LayoutParams bounds=new LinearLayout.LayoutParams(a.dp(76),a.dp(76));bounds.rightMargin=a.dp(15);
+        summary.addView(mini,bounds);
+        LinearLayout copy=a.column(summary);copy.setLayoutParams(new LinearLayout.LayoutParams(0,-2,1));
+        TextView track=compact(copy,"",21,WHITE);track.setTypeface(Typeface.DEFAULT_BOLD);
+        TextView artist=compact(copy,"",14,MUTED);
+        TextView output=compact(copy,"",14,ACCENT);
         summary.setOnClickListener(v->devices());
         LinearLayout tools=row(body);
         Button album=small(tools,"查找专辑",this::albumSearch);
@@ -67,6 +74,7 @@ final class Panels {
         line(body,"断开遥控","电脑继续播放",()->{close();a.remote.disconnect("已断开遥控");}).setTextColor(0xffffab9f);
         refreshSheet=()->{
             JSONObject z=current();
+            mini.setImageBitmap(a.remote.artwork()==null?a.mural():a.remote.artwork());
             status.setText("已连接   ·   Roon "+a.remote.version+"   ·   "+state(z));
             track.setText(z.optString("title").isEmpty()?"暂无曲目":z.optString("title"));
             artist.setText(join(z.optString("artist"),z.optString("album")));
@@ -105,18 +113,47 @@ final class Panels {
     }
     void update(JSONObject z){
         String next=z==null?"":z.optString("id");
-        if(!next.equals(zone)){close();zone=next;art="";}
+        if(!next.equals(zone)){close();zone=next;}
         screen.update(z);
         if(z!=null&&refreshSheet!=null)refreshSheet.run();
-        if(z==null)return;
-        String key=z.optString("art");
-        if(!key.equals(art)||art.isEmpty()&&cover.getTag()!=null){
-            art=key;screen.artwork(null);cover.setTag(null);
-            if(!key.isEmpty())loadArt(cover,key);
-        }
+        if(z==null){previewKey="";return;}
+        previewNext(z);
+        Bitmap art=a.remote.artwork();
+        if(art!=displayed){displayed=art;screen.artwork(art);}
         if(pendingSearch!=null&&"ready".equals(a.remote.libraryStatus)&&!busy&&dialog!=null){
             String query=pendingSearch;pendingSearch=null;startSearch(query);
         }
+    }
+    // A single, read-only snapshot on track/queue changes. Opening the queue owns live polling.
+    private void previewNext(JSONObject z){
+        String id=zone, key=id+"|"+z.optString("track")+"|"+z.optString("title")+"|"+z.optString("queueCount")
+            +"|"+z.optString("shuffle")+"|"+z.optString("loop");
+        if(key.equals(previewKey))return;
+        previewKey=key;
+        int epoch=++previewEpoch;
+        screen.preview("","");
+        if(a.remote.api<3||queueView!=null||z.optString("title").isEmpty()
+            ||z.optBoolean("shuffle")||"loop_one".equals(z.optString("loop")))return;
+        Bridge client=a.remote.connection();
+        thumbs.execute(()->{
+            try{
+                if(!key.equals(previewKey))return;
+                JSONArray items=new JSONObject(client.queue(id)).optJSONArray("items");
+                a.runOnUiThread(()->{
+                    if(epoch==previewEpoch&&key.equals(previewKey)&&a.remote!=null&&client==a.remote.connection())
+                        showNext(items);
+                });
+            }catch(Exception ignored){}
+        });
+    }
+    private void showNext(JSONArray items){
+        JSONObject z=current();
+        JSONObject first=items==null?null:items.optJSONObject(0);
+        JSONObject next=items==null?null:items.optJSONObject(1);
+        if(first==null||next==null||z.optBoolean("shuffle")||"loop_one".equals(z.optString("loop"))
+            ||!z.optString("title").equals(first.optString("title"))
+            ||!z.optString("artist").equals(first.optString("artist")))screen.preview("","");
+        else screen.preview(next.optString("title"),next.optString("artist"));
     }
     private void loadArt(ImageView target,String key){
         final Bridge bridge=a.remote.connection();
@@ -130,14 +167,13 @@ final class Panels {
                 Bitmap bitmap=BitmapFactory.decodeByteArray(data,0,data.length);
                 a.runOnUiThread(()->{
                     if(bitmap==null||a.remote==null||bridge!=a.remote.connection())return;
-                    if(target==cover?!art.equals(key):page!=generation)return;
-                    if(target==cover){screen.artwork(bitmap);cover.setTag(key);}
-                    else{target.setImageBitmap(bitmap);target.setVisibility(View.VISIBLE);}
+                    if(page!=generation)return;
+                    target.setImageBitmap(bitmap);target.setVisibility(View.VISIBLE);
                 });
             }catch(Exception ignored){}
         });
     }
-    void hide(){close();art="";screen.update(null);}
+    void hide(){close();previewKey="";previewEpoch++;screen.update(null);}
     void destroy(){clearSheet();io.shutdownNow();images.shutdownNow();thumbs.shutdownNow();}
     private LinearLayout albumRow(String title,String rev,int index,boolean available){
         LinearLayout row=row(body);row.setGravity(Gravity.CENTER_VERTICAL);
@@ -180,7 +216,7 @@ final class Panels {
             }
         };
         sheet.setOrientation(LinearLayout.VERTICAL);
-        android.graphics.drawable.GradientDrawable bg=a.surface(0xff1b1e27);
+        android.graphics.drawable.GradientDrawable bg=a.surface(0xff1a1919);
         float r=a.dp(26);
         bg.setCornerRadii(new float[]{r,r,r,r,0,0,0,0});sheet.setBackground(bg);
         sheet.setPadding(a.dp(22),a.dp(10),a.dp(22),a.dp(18));
@@ -188,7 +224,7 @@ final class Panels {
         LinearLayout.LayoutParams grip=new LinearLayout.LayoutParams(a.dp(38),a.dp(4));grip.gravity=Gravity.CENTER_HORIZONTAL;
         sheet.addView(handle,grip);
         LinearLayout head=row(sheet);head.setGravity(Gravity.CENTER_VERTICAL);head.setPadding(0,a.dp(8),0,a.dp(8));
-        TextView heading=a.label(head,title,24,WHITE);heading.setMaxLines(2);heading.setEllipsize(TextUtils.TruncateAt.END);
+        TextView heading=a.label(head,title,23,WHITE);heading.setLetterSpacing(-.025f);heading.setMaxLines(2);heading.setEllipsize(TextUtils.TruncateAt.END);
         heading.setLayoutParams(new LinearLayout.LayoutParams(0,-2,1));
         Icon done=new Icon(a,"close","关闭",22,this::close);
         done.setBackground(a.press(0x13ffffff,25));head.addView(done,a.dp(46),a.dp(46));
@@ -211,7 +247,7 @@ final class Panels {
         opened.setContentView(sheet);
         Window win=opened.getWindow();
         win.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(Color.TRANSPARENT));
-        win.setGravity(Gravity.BOTTOM);win.setDimAmount(.64f);
+        win.setGravity(Gravity.BOTTOM);win.setDimAmount(.54f);
         win.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE|WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN);
         win.setLayout(Math.min(a.dp(520),a.getResources().getDisplayMetrics().widthPixels),WindowManager.LayoutParams.WRAP_CONTENT);
         opened.setCanceledOnTouchOutside(true);
@@ -263,14 +299,14 @@ final class Panels {
         Button button=small(target,label,click);
         LinearLayout.LayoutParams lp=(LinearLayout.LayoutParams)button.getLayoutParams();
         lp.weight=0;lp.width=a.dp(86);lp.rightMargin=0;
-        button.setTextColor(MINT);
+        button.setTextColor(ACCENT);
         input.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_DONE);
         input.setOnEditorActionListener((v,id,event)->{click.run();return true;});
         return button;
     }
     private void highlight(Button b,boolean on){
-        b.setSelected(on);b.setTextColor(on?0xff13241d:WHITE);
-        b.setBackground(a.press(on?MINT:0x13ffffff,24));
+        b.setSelected(on);b.setTextColor(on?0xff231810:WHITE);
+        b.setBackground(a.press(on?ACCENT:0x13ffffff,24));
     }
     private static JSONObject data(Object... args){
         JSONObject j=new JSONObject();
@@ -320,7 +356,7 @@ final class Panels {
                 outputs(z)+"   "+z.optString("title"),()->{
                     close();a.remote.choose(id);
                 });
-            if(zone.equals(id))b.setTextColor(MINT);
+            if(zone.equals(id))b.setTextColor(ACCENT);
         }
     }
     private EditText clockField(LinearLayout parent,String label,int value){
@@ -366,7 +402,7 @@ final class Panels {
         panel("睡眠定时");
         RemoteService service=a.remote;
         String track=current().optString("track");
-        TextView info=compact(body,"",15,MINT);
+        TextView info=compact(body,"",15,ACCENT);
         Button cancel=small(body,"取消当前定时",()->command("sleep",0,null));
         cancel.setTextColor(0xffffb5ad);
         a.label(body,"常用时长  ·  分钟",16,WHITE);
@@ -420,25 +456,37 @@ final class Panels {
             JSONObject p=r.optJSONObject("path");
             if(p==null){note("没有匹配这台设备的记录，请在 Roon 查看当前信号路径。");return;}
             LinearLayout source=card();
-            compact(source,join(outputs(current()),p.optString("quality")),15,MINT);
-            compact(source,p.optString("format")+"   "+p.optString("rate"),23,WHITE);
-            compact(source,p.optInt("bits")+" bit   ·   "+p.optInt("channels")+" 声道",16,MUTED);
+            compact(source,join(outputs(current()),p.optString("quality")),14,ACCENT);
+            compact(source,p.optString("rate")+"   /   "+p.optInt("bits")+" bit",26,WHITE).setLetterSpacing(-.025f);
+            compact(source,p.optString("format")+"    ·    "+p.optInt("channels")+" 声道",15,MUTED);
             JSONArray steps=p.optJSONArray("stages");
             for(int i=0;steps!=null&&i<steps.length();i++){
                 JSONObject step=steps.optJSONObject(i);if(step==null)continue;
                 LinearLayout stage=row(body);stage.setGravity(Gravity.CENTER_VERTICAL);
-                TextView num=compact(stage,String.format(Locale.ROOT,"%02d",i+1),15,MINT);
-                num.setWidth(a.dp(42));
+                final boolean first=i==0,last=i==steps.length()-1;
+                View node=new View(a){
+                    private final Paint ink=new Paint(Paint.ANTI_ALIAS_FLAG);
+                    @Override protected void onDraw(Canvas c){
+                        float x=a.dp(14),y=getHeight()/2f;
+                        ink.setStrokeWidth(a.dp(1));ink.setColor(0x55ffbe92);
+                        c.drawLine(x,first?y:0,x,last?y:getHeight(),ink);
+                        ink.setColor(0xff1a1919);c.drawCircle(x,y,a.dp(7),ink);
+                        ink.setColor(ACCENT);c.drawCircle(x,y,a.dp(4),ink);
+                        if(!last){ink.setColor(0xff1a1919);c.drawCircle(x,y,a.dp(2),ink);}
+                    }
+                };
+                stage.addView(node,new LinearLayout.LayoutParams(a.dp(38),-1));
                 TextView name=a.label(stage,step.optString("name"),17,WHITE);name.setPadding(0,a.dp(15),0,a.dp(15));
                 name.setLayoutParams(new LinearLayout.LayoutParams(0,-2,1));
                 TextView detail=compact(stage,step.optString("detail"),14,MUTED);
                 detail.setMaxWidth(a.dp(155));detail.setGravity(Gravity.END);
             }
-            note(p.optString("at")+" 的设备记录，可能来自上一首。位深为 Roon 记录值。");
-            small(body,"返回播放详情",this::options);
+            note("记录于 "+p.optString("at")+"，可能来自上一首。位深以 Roon 记录为准。");
+            small(body,"播放详情",this::options);
         });
     }
     void openQueue(){
+        previewEpoch++;
         panel("播放队列");
         queueView=new QueueView();
         refreshSheet=queueView::update;
@@ -490,7 +538,7 @@ final class Panels {
                     if(next==null||items==null||!next.toString().equals(items.toString())){
                         items=next;message="暂时无法读取队列，5 秒后重试";render();
                     }
-                    update();main.postDelayed(this,5000);
+                    showNext(items);update();main.postDelayed(this,5000);
                 });
             });
         }
@@ -502,8 +550,8 @@ final class Panels {
             radio.setVisibility(z.isNull("radio")?View.GONE:View.VISIBLE);
             boolean on=z.optBoolean("radio");
             radio.setChecked(on);radio.setEnabled(!busy);
-            radio.setThumbTintList(android.content.res.ColorStateList.valueOf(on?MINT:MUTED));
-            radio.setTrackTintList(android.content.res.ColorStateList.valueOf(on?0xff41745f:0xff464a54));
+            radio.setThumbTintList(android.content.res.ColorStateList.valueOf(on?ACCENT:MUTED));
+            radio.setTrackTintList(android.content.res.ColorStateList.valueOf(on?0xff85522d:0xff464a54));
             if(!currentTrack.equals(z.optString("track"))){currentTrack=z.optString("track");render();}
         }
         void render(){
@@ -521,15 +569,15 @@ final class Panels {
                 LinearLayout itemRow=row(rows);itemRow.setGravity(Gravity.CENTER_VERTICAL);
                 if(now){
                     Icon mark=new Icon(a,"mark","正在播放",19,()->{});
-                    mark.color(MINT);mark.setClickable(false);itemRow.addView(mark,new LinearLayout.LayoutParams(a.dp(32),a.dp(48)));
+                    mark.color(ACCENT);mark.setClickable(false);itemRow.addView(mark,new LinearLayout.LayoutParams(a.dp(32),a.dp(48)));
                 }else{
                     TextView num=a.label(itemRow,String.valueOf(i+1),14,MUTED);
                     num.setWidth(a.dp(32));
                 }
                 Button button=line(itemRow,title,artist,()->command("playFrom",key,null));
-                TextView duration=a.label(itemRow,time(item.optInt("length",-1)),14,now?MINT:MUTED);
+                TextView duration=a.label(itemRow,time(item.optInt("length",-1)),14,now?ACCENT:MUTED);
                 duration.setMinWidth(a.dp(40));duration.setGravity(Gravity.END);
-                if(now){button.setTextColor(MINT);button.setEnabled(false);}
+                if(now){button.setTextColor(ACCENT);button.setEnabled(false);}
                 else itemRow.setOnClickListener(v->button.performClick());
             }
             if(rows.getChildCount()==0)a.label(rows,items.length()==0?"播放队列为空":"没有匹配的曲目",16,MUTED);
@@ -594,7 +642,7 @@ final class Panels {
             });
             if(favorites){
                 Icon remove=new Icon(a,"like","移除收藏 "+title,21,b::performLongClick);
-                remove.color(MINT);entry.addView(remove,a.dp(48),a.dp(48));
+                remove.color(ACCENT);entry.addView(remove,a.dp(48),a.dp(48));
             }
         }
     }
@@ -624,7 +672,7 @@ final class Panels {
         });
     }
     private void showLibrary(JSONObject page){
-            if(page.has("added")){close();toast("next".equals(page.optString("added"))?"已安排下一首":"已加到队尾");return;}
+            if(page.has("added")){previewKey="";close();toast("next".equals(page.optString("added"))?"已安排下一首":"已加到队尾");return;}
             panel(page.optBoolean("back")?page.optString("title","音乐资料库"):"音乐资料库");
             String rev=page.optString("revision");
             if(!page.optBoolean("actions")&&!page.optBoolean("back")){
@@ -659,7 +707,7 @@ final class Panels {
                 ImageView img=new ImageView(a);img.setVisibility(View.GONE);
                 body.addView(img,new LinearLayout.LayoutParams(-1,a.dp(136)));loadArt(img,key);
             }
-            if(!page.optString("subtitle").isEmpty())a.label(body,page.optString("subtitle"),17,MINT);
+            if(!page.optString("subtitle").isEmpty())a.label(body,page.optString("subtitle"),17,ACCENT);
             JSONArray headings=page.optJSONArray("headings");
             if(headings!=null)for(int i=0;i<Math.min(3,headings.length());i++)note(headings.optString(i));
             JSONArray rows=page.optJSONArray("rows");

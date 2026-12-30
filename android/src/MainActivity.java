@@ -11,12 +11,12 @@ import android.widget.*;
 import org.json.JSONObject;
 
 public final class MainActivity extends Activity {
-    private static final int MINT=0xffa1e7c2, INK=0xff10171d, WHITE=0xfff3f5f7, MUTED=0xffc0c9ce;
+    private static final int ACCENT=0xffffc292, INK=0xff231910, WHITE=0xfff3f5f7, MUTED=0xffc9c3bd;
     RemoteService remote;
     private Panels panels;
     private LinearLayout root,form,player,choices,entry;
     private ScrollView scroll;
-    private Bitmap mural;
+
     private TextView status;
     private Button connect,link;
     private EditText ip,pin;
@@ -50,13 +50,19 @@ public final class MainActivity extends Activity {
         if(size>21)t.setTypeface(Typeface.DEFAULT_BOLD);
         parent.addView(t);return t;
     }
-    Bitmap mural(){
-        if(mural==null)mural=BlueHour.create();
-        return mural;
-    }
-    void atmosphere(int color,boolean dim){
-        scroll.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
-            dim?new int[]{0xff191c25,0xff101116,0xff08090e}:new int[]{color,0xff202436,0xff0c0d14,0xff090a0f}));
+    Bitmap mural(){return BlueHour.create();}
+    void atmosphere(int tint,boolean dim){
+        if(dim){scroll.setBackgroundColor(0xff080808);return;}
+        // Keep the brightest pool of colour behind the sleeve, away from the controls.
+        Bitmap light=Bitmap.createBitmap(64,120,Bitmap.Config.ARGB_8888);
+        Canvas canvas=new Canvas(light);
+        canvas.drawColor(0xff101011);
+        Paint p=new Paint();
+        p.setShader(new RadialGradient(49,28,69,new int[]{tint,tint&0xabffffff,tint&0x00ffffff},
+            new float[]{0,.35f,1},Shader.TileMode.CLAMP));
+        canvas.drawPaint(p);
+        android.graphics.drawable.BitmapDrawable backdrop=new android.graphics.drawable.BitmapDrawable(getResources(),light);
+        backdrop.setFilterBitmap(true);scroll.setBackground(backdrop);
     }
     android.graphics.drawable.Drawable press(int color,int radius){
         GradientDrawable base=surface(color),mask=surface(Color.WHITE);
@@ -74,7 +80,7 @@ public final class MainActivity extends Activity {
     Button button(LinearLayout parent,String text,boolean primary,View.OnClickListener click){
         Button b=new Button(this);
         b.setText(text);b.setAllCaps(false);b.setTextSize(17);b.setTextColor(primary?INK:WHITE);
-        b.setStateListAnimator(null);b.setBackground(press(primary?MINT:0x13ffffff,14));b.setOnClickListener(click);
+        b.setStateListAnimator(null);b.setBackground(press(primary?ACCENT:0x13ffffff,14));b.setOnClickListener(click);
         b.setPadding(dp(3),0,dp(3),0);
         boolean row=parent.getOrientation()==LinearLayout.HORIZONTAL;
         LinearLayout.LayoutParams p=row?new LinearLayout.LayoutParams(0,dp(88),1):new LinearLayout.LayoutParams(-1,dp(57));
@@ -84,7 +90,7 @@ public final class MainActivity extends Activity {
         super.onCreate(state);
         setTheme(android.R.style.Theme_Material_NoActionBar);
         getWindow().setStatusBarColor(Color.TRANSPARENT);
-        getWindow().setNavigationBarColor(0xff090a0f);
+        getWindow().setNavigationBarColor(0xff101011);
         if(Build.VERSION.SDK_INT>=30)getWindow().setDecorFitsSystemWindows(false);
         scroll=new ScrollView(this){
             @Override protected void onMeasure(int width,int height){
@@ -93,7 +99,7 @@ public final class MainActivity extends Activity {
                 super.onMeasure(width,height);
             }
         };
-        atmosphere(0xff365266,false);
+        atmosphere(0xff693416,false);
         scroll.setFillViewport(true);scroll.setVerticalScrollBarEnabled(false);
         scroll.setOnApplyWindowInsetsListener((v,insets)->{
             v.setPadding(insets.getSystemWindowInsetLeft(),insets.getSystemWindowInsetTop(),
@@ -109,16 +115,16 @@ public final class MainActivity extends Activity {
         LinearLayout brand=column(entry);brand.setOrientation(LinearLayout.HORIZONTAL);brand.setGravity(Gravity.CENTER_VERTICAL);
         Icon mark=new Icon(this,"mark","",24,()->{});
         mark.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);mark.setClickable(false);mark.setFocusable(false);
-        mark.color(MINT);brand.addView(mark,dp(26),dp(36));
-        label(brand,"  Bedside",23,WHITE);
+        mark.color(ACCENT);brand.addView(mark,dp(26),dp(36));
+        label(brand,"  Bedside",22,WHITE).setLetterSpacing(-.03f);
         ImageView hero=new Sleeve(this,17);
         hero.setImageBitmap(mural());hero.setScaleType(ImageView.ScaleType.CENTER_CROP);
         hero.setBackground(surface(INK));hero.setClipToOutline(true);
         LinearLayout.LayoutParams banner=new LinearLayout.LayoutParams(-1,Math.min(dp(178),getResources().getDisplayMetrics().heightPixels/5));
         banner.setMargins(0,dp(22),0,dp(20));entry.addView(hero,banner);
-        status=label(entry,"连接电脑",29,WHITE);
+        status=label(entry,"连接电脑",30,WHITE);
         form=column(entry);
-        label(form,"在同一可信局域网内，输入电脑 Bedside 窗口显示的地址和六位配对码。",15,MUTED);
+        label(form,"连接同一私人网络，输入电脑端显示的地址和配对码。",15,MUTED);
         ip=input("电脑 IPv4 地址",InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_VARIATION_URI);
         ip.setText(getPreferences(0).getString("host",""));
         ip.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_NEXT);
@@ -129,8 +135,8 @@ public final class MainActivity extends Activity {
         connect=button(form,"连接并开启锁屏遥控",true,v->connect());
         connect.setEnabled(false);
         link=button(form,"使用二维码链接",false,v->linkDialog());
-        link.setEnabled(false);link.setBackground(press(Color.TRANSPARENT,14));link.setTextColor(MINT);
-        label(form,"手机只负责遥控，音乐从电脑播放。",14,MUTED);
+        link.setEnabled(false);link.setBackground(press(Color.TRANSPARENT,14));link.setTextColor(ACCENT);
+        label(form,"音频始终从电脑输出。",14,MUTED);
         choices=column(entry);
         player=column(root);
         player.setVisibility(View.GONE);

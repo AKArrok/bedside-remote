@@ -47,6 +47,13 @@ final class Icon extends View {
         p.setColor(tint);p.setStyle(Paint.Style.STROKE);p.setStrokeCap(Paint.Cap.ROUND);
         p.setStrokeWidth(1.85f);p.setStrokeJoin(Paint.Join.ROUND);
         switch(type){
+            case "rewind":case "advance":
+                c.save();
+                if(type.equals("rewind"))c.scale(-1,1,12,12);
+                p.setStrokeWidth(1.55f);c.drawArc(3,4,21,22,-47,319,false,p);
+                line(c,10,1,13,4,10,7);c.restore();
+                p.setTextSize(9);p.setStyle(Paint.Style.FILL);p.setTextAlign(Paint.Align.CENTER);
+                p.setTypeface(Typeface.DEFAULT_BOLD);c.drawText("10",12,16.5f,p);break;
             case "mark":
                 p.setStrokeWidth(2.7f);
                 for(int i=0;i<5;i++){int h=new int[]{3,7,10,5,2}[i];line(c,2+5*i,12-h,2+5*i,12+h);}break;

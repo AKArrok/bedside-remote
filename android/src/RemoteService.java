@@ -1,6 +1,8 @@
 package local.bedside.remote;
 
 import android.app.*;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
 import android.content.Intent;
 import android.media.*;
 import android.media.session.*;
@@ -14,6 +16,11 @@ public final class RemoteService extends Service {
     private final Handler main=new Handler(Looper.getMainLooper());
     private final ExecutorService worker=Executors.newSingleThreadExecutor();
     private final LocalBinder binder=new LocalBinder();
+    private final ExecutorService images=Executors.newSingleThreadExecutor();
+    private volatile int coverEpoch;
+    private String coverKey="";
+    private Bitmap artwork,thumbnail;
+    Bitmap artwork(){return artwork;}
     private MediaSession session;
     private NotificationManager notifications;
     private volatile Bridge bridge;
@@ -185,6 +192,7 @@ public final class RemoteService extends Service {
             .setContentIntent(launch()).setOngoing(true).setOnlyAlertOnce(true)
             .setContentTitle(z==null?"Bedside":z.optString("title"))
             .setContentText(z==null?message:z.optString("artist")+"  ·  "+z.optString("name"));
+        if(z!=null&&thumbnail!=null)b.setLargeIcon(thumbnail);
         Notification.MediaStyle style=new Notification.MediaStyle().setMediaSession(session.getSessionToken());
         int count=0;
         if(allowed("previous")){b.addAction(android.R.drawable.ic_media_previous,"上一首",action("previous"));count++;}
@@ -197,8 +205,41 @@ public final class RemoteService extends Service {
         b.addAction(android.R.drawable.ic_menu_close_clear_cancel,"断开",action(DISCONNECT));
         return b.build();
     }
+    // One request shared by the player and the system media card, including while locked.
+    private void loadCover(JSONObject zone){
+        String key=zone==null?"":zone.optString("art");
+        String identity=zone==null?"":selected+"|"+key;
+        if(coverKey.equals(identity))return;
+        coverKey=identity;artwork=null;thumbnail=null;
+        final int epoch=++coverEpoch;
+        final Bridge client=bridge;
+        if(zone==null||client==null)return;
+        images.execute(()->{
+            if(epoch!=coverEpoch)return;
+            Bitmap result=null;
+            try{
+                if(!key.isEmpty()){
+                    byte[] data=client.cover(key);
+                    BitmapFactory.Options opt=new BitmapFactory.Options();opt.inJustDecodeBounds=true;
+                    BitmapFactory.decodeByteArray(data,0,data.length,opt);
+                    if(opt.outWidth>0&&opt.outHeight>0&&opt.outWidth<=1600&&opt.outHeight<=1600)
+                        result=BitmapFactory.decodeByteArray(data,0,data.length);
+                }
+            }catch(Exception ignored){}
+            final Bitmap actual=result;
+            Bitmap source=actual==null?BlueHour.create():actual;
+            float ratio=Math.min(1f,320f/Math.max(source.getWidth(),source.getHeight()));
+            Bitmap small=Bitmap.createScaledBitmap(source,Math.max(1,Math.round(source.getWidth()*ratio)),
+                Math.max(1,Math.round(source.getHeight()*ratio)),true);
+            main.post(()->{
+                if(epoch!=coverEpoch||bridge!=client)return;
+                artwork=actual;thumbnail=small;noticeKey="";publish();
+            });
+        });
+    }
     private void publish(){
         JSONObject z=current();
+        loadCover(z);
         long actions=0;
         if(allowed("play"))actions|=PlaybackState.ACTION_PLAY;
         if(allowed("pause"))actions|=PlaybackState.ACTION_PAUSE;
@@ -209,15 +250,19 @@ public final class RemoteService extends Service {
         long position=z==null||z.isNull("position")?PlaybackState.PLAYBACK_POSITION_UNKNOWN:z.optLong("position")*1000;
         session.setPlaybackState(new PlaybackState.Builder().setActions(actions).setState(state,position,playing?1f:0f).build());
         session.setActive(z!=null);
-        String key=selected+"|"+actions+"|"+message+"|"+(z==null?"":z.optString("title")+"|"+z.optString("artist")+"|"+z.optString("length"));
+        String key=coverKey+"|"+actions+"|"+message+"|"+(z==null?"":z.optString("title")+"|"+z.optString("artist")+"|"+z.optString("album")+"|"+z.optString("length"));
         if(!key.equals(noticeKey)){
             noticeKey=key;
             if(z==null)session.setMetadata(null);
-            else session.setMetadata(new MediaMetadata.Builder()
+            else {
+                MediaMetadata.Builder metadata=new MediaMetadata.Builder()
                 .putString(MediaMetadata.METADATA_KEY_TITLE,z.optString("title"))
                 .putString(MediaMetadata.METADATA_KEY_ARTIST,z.optString("artist"))
                 .putString(MediaMetadata.METADATA_KEY_ALBUM,z.optString("album"))
-                .putLong(MediaMetadata.METADATA_KEY_DURATION,z.optLong("length",-1)*1000).build());
+                .putLong(MediaMetadata.METADATA_KEY_DURATION,z.optLong("length",-1)*1000);
+                if(thumbnail!=null)metadata.putBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART,thumbnail);
+                session.setMetadata(metadata.build());
+            }
             if(running())notifications.notify(1,notice(z));
         }
         if(listener!=null)listener.run();
@@ -234,7 +279,7 @@ public final class RemoteService extends Service {
     @Override public void onDestroy(){
         sequence++;bridge=null;
         main.removeCallbacksAndMessages(null);
-        worker.shutdownNow();
+        coverEpoch++;images.shutdownNow();worker.shutdownNow();
         session.release();
         super.onDestroy();
     }

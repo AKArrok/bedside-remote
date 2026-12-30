@@ -43,7 +43,7 @@ export class Library {
     finally{this.busy=false}
   }
   async navigate({id,op,category,query,revision,index,position}){
-    let list,offset=0;
+    let list,offset=0,selection;
     if(op==='start'){
       if(!['albums','artists','playlists','genres','composers','search'].includes(category))throw Error('category');
       if(category==='search'&&(typeof query!=='string'||!query.trim()||query.length>100))throw Error('query');
@@ -64,11 +64,13 @@ export class Library {
       if(op==='forward'||op==='previous'){
         offset=page.offset+(op==='forward'?pageSize:-pageSize);
         list=page.list;
+        selection=page.selection;
         if(offset<0||offset>=list.count)throw Error('outside list');
         this.page=null;
       }else if(op==='back'&&this.parents.length){
         this.page=null;
         const parent=this.parents.pop();
+        selection=parent.selection;
         offset=parent.offset;
         list=(await this.call('browse',{pop_levels:page.list.level-parent.level})).list;
       }else{
@@ -82,20 +84,25 @@ export class Library {
         }
         if(op!=='open'||action!=='open')throw Error('not navigable');
         this.page=null;
+        selection={title:item.title,subtitle:item.subtitle,image_key:item.image_key};
         list=(await this.call('browse',{item_key:item.item_key})).list;
-        if(list?.level>page.list.level)this.parents.push({level:page.list.level,offset:page.offset});
+        if(list?.level>page.list.level)this.parents.push({level:page.list.level,offset:page.offset,selection:page.selection});
       }
     }
     const items=await this.load(list,offset);
     const token=key();
-    this.page={revision:token,items,list,offset};
+    const image=list.image_key||selection?.image_key;
+    this.page={revision:token,items,list,offset,selection,image};
     const rows=[];
     for(const [index,item] of items.entries()){
       const action=kind(item);
       if(!action)continue;
       rows.push({index,action,title:item.title,subtitle:item.subtitle||''});
     }
-    return {revision:token,title:list.title,count:list.count,offset,rows,
+    const headings=items.filter(i=>i.hint==='header').map(i=>[i.title,i.subtitle].filter(Boolean).join(' · '));
+    return {revision:token,title:list.title||selection?.title,count:list.count,offset,rows,
+      subtitle:list.subtitle||selection?.subtitle||'',headings,art:image||'',
+      album:this.hierarchy==='albums'&&this.parents.length===1&&list.hint!=='action_list',
       back:this.parents.length>0,more:offset+pageSize<list.count,actions:list.hint==='action_list'};
   }
 }

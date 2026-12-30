@@ -7,7 +7,7 @@ const transport = 'com.roonlabs.transport:2/';
 const ping = 'com.roonlabs.ping:1';
 const extension = {
   extension_id: 'local.bedside.remote', display_name: 'Bedside Remote',
-  display_version: '0.5.0', publisher: 'Bedside', email: 'local@bedside.invalid',
+  display_version: '0.6.0', publisher: 'Bedside', email: 'local@bedside.invalid',
   required_services: [transport.slice(0,-1)], optional_services: [], provided_services: [ping]
 };
 export const browseService = 'com.roonlabs.browse:1';
@@ -27,6 +27,7 @@ export function capabilities(z) {
   const n=z.now_playing;
   return {
     track:trackKey(z),
+    outputs:(z.outputs||[]).map(o=>o.display_name).filter(Boolean),
     seekable:!!z.is_seek_allowed&&Number.isFinite(n?.length)&&n.length>0,
     radio:typeof z.settings?.auto_radio==='boolean'?z.settings.auto_radio:null,
     queueSeconds:Number.isFinite(z.queue_time_remaining)&&z.queue_time_remaining>=0?Math.floor(z.queue_time_remaining):null,

@@ -24,6 +24,13 @@ public final class RemoteService extends Service {
     volatile String selected="";
     String message="输入电脑地址与配对码";
     JSONArray zones=new JSONArray();
+    int api;
+    String libraryStatus="";
+    Bridge connection(){return bridge;}
+    boolean fresh(){return running()&&current()!=null&&SystemClock.elapsedRealtime()-received<6500;}
+    void reload(){
+        if(running()&&!busy){main.removeCallbacks(poll);request(null,null);}
+    }
     Runnable listener;
     final class LocalBinder extends Binder {
         RemoteService service(){return RemoteService.this;}
@@ -116,6 +123,8 @@ public final class RemoteService extends Service {
                     if(seq!=sequence||bridge!=client)return;
                     busy=false;commanding=false;failures=0;
                     received=SystemClock.elapsedRealtime();
+                    api=state.optInt("api");
+                    libraryStatus=state.optString("library");
                     zones="ready".equals(state.optString("status"))?state.optJSONArray("zones"):null;
                     if(zones==null)zones=new JSONArray();
                     if(selected.isEmpty()&&zones.length()==1&&zones.optJSONObject(0)!=null)
@@ -194,6 +203,7 @@ public final class RemoteService extends Service {
     }
     void disconnect(String reason){
         sequence++;bridge=null;selected="";busy=false;commanding=false;failures=0;
+        api=0;libraryStatus="";
         main.removeCallbacks(poll);
         zones=new JSONArray();message=reason;
         publish();

@@ -23,6 +23,25 @@ function setup(){
   return {run,list,requests,responses};
 }
 
+test('album details use supplied headings and preserve edition metadata on return',async()=>{
+  const {run,list}=setup();
+  list([{...album,subtitle:'Artist · 2025 · Studio edition',image_key:'art'}]);
+  const home=await run('start',{category:'albums'});
+  list([{hint:'header',title:'Disc 1',subtitle:'2025'},track],1);
+  const detail=await run('open',{revision:home.revision,index:0});
+  assert.equal(detail.album,true);
+  assert.equal(detail.subtitle,'Artist · 2025 · Studio edition');
+  assert.equal(detail.art,'art');
+  assert.equal(detail.rows[0].index,1);
+  assert.deepEqual(detail.headings,['Disc 1 · 2025']);
+  list(actions,2);
+  const menu=await run('open',{revision:detail.revision,index:1});
+  list([track],1);
+  const back=await run('back',{revision:menu.revision});
+  assert.equal(back.subtitle,detail.subtitle);
+  assert.equal(back.art,'art');
+});
+
 test('browse through a page and restore its offset on back',async()=>{
   const {run,list,requests,responses}=setup();
   list(Array(40).fill(album),0,41);

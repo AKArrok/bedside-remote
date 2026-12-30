@@ -9,7 +9,7 @@ import java.util.Arrays;
 // code or bearer token. Fixed-length streaming prevents transparent POST retry.
 final class Bridge {
     final String base;
-    String token;
+    volatile String token;
 
     Bridge(String address) {
         String ip = address.trim();
@@ -39,14 +39,31 @@ final class Bridge {
 
     String command(String json) throws IOException { return exchange("/command",null,json); }
 
+    String library(String json) throws IOException { return exchange("/library",null,json); }
+    String collection(String json) throws IOException { return exchange("/collection",null,json); }
+    String queue(String zone) throws IOException { return exchange("/queue/"+segment(zone),null,null); }
+    String signal(String zone) throws IOException { return exchange("/signal/"+segment(zone),null,null); }
+    byte[] cover(String key) throws IOException { return fetch("/art/"+segment(key),null,null,true); }
+
+    private static String segment(String text) throws IOException {
+        if(text==null||text.isEmpty()||text.equals(".")||text.equals(".."))throw new IOException();
+        return URLEncoder.encode(text,"UTF-8").replace("+","%20").replace("%7E","~")
+            .replace("%21","!").replace("%27","'").replace("%28","(").replace("%29",")");
+    }
+
     private String exchange(String path,String pin,String body) throws IOException {
+        return new String(fetch(path,pin,body,false),StandardCharsets.UTF_8);
+    }
+
+    private byte[] fetch(String path,String pin,String body,boolean image) throws IOException {
         HttpURLConnection c=(HttpURLConnection)new URL(base+path).openConnection(Proxy.NO_PROXY);
         try {
             c.setUseCaches(false);
             c.setInstanceFollowRedirects(false);
+            c.setRequestProperty("X-Bedside-Client","android");
             c.setConnectTimeout(3500);
-            c.setReadTimeout(6500);
-            c.setRequestProperty("Accept","application/json");
+            c.setReadTimeout(path.equals("/library")?19000:6500);
+            c.setRequestProperty("Accept",image?"image/jpeg,image/png":"application/json");
             if (pin!=null) c.setRequestProperty("X-Pair-Code",pin);
             else {
                 if (token==null || !token.matches("[A-Za-z0-9_-]{16,128}")) throw new Failure(401);
@@ -67,10 +84,10 @@ final class Bridge {
                 byte[] buffer=new byte[4096];
                 int n;
                 while ((n=in.read(buffer))!=-1) {
-                    if (out.size()+n>1024*1024) throw new IOException();
+                    if (out.size()+n>(image?4:1)*1024*1024) throw new IOException();
                     out.write(buffer,0,n);
                 }
-                return out.toString("UTF-8");
+                return out.toByteArray();
             }
         } finally { c.disconnect(); }
     }

@@ -175,6 +175,26 @@ body.large nav button:not(#toggle),body.large #toggle{width:100%;height:clamp(90
 #tracksForm button{flex:1;font-weight:600;color:var(--accent)}
 #tracksForm input{width:52px}
 #trackOptions{margin-bottom:10px}
+.meta .copy{flex:1}
+.meta{gap:8px}
+#favorite{width:44px;height:44px;flex:none;color:var(--muted)}
+#favorite[aria-pressed=true]{color:var(--accent)}
+#favorite[aria-pressed=true] svg{fill:currentColor}
+.bookTools{display:flex;gap:8px;margin:8px 0}
+.bookTools button,#versions{flex:1;min-height:44px;background:#ffffff0e;font-weight:600;border-radius:12px;font-size:15px;padding:6px}
+.bookTools button[aria-pressed=true]{background:var(--accent);color:#10261a}
+#savedRows{overflow:auto;min-height:48px}
+.bookItem{display:flex;align-items:center;gap:8px}
+.bookItem .track{min-width:0}
+.bookItem .remove{width:48px;min-height:48px;flex:none;color:#ffb5ae;font-size:14px}
+#recordHistory[aria-pressed=true]{background:#9fe6bc19;color:var(--accent)}
+#savedHint{font-size:14px}
+#albumDetail{display:flex;gap:12px;align-items:center;padding-bottom:14px;border-bottom:1px solid #ffffff22}
+#albumDetail div{min-width:0;overflow-wrap:anywhere}
+#albumDetail img{width:80px;height:80px;border-radius:10px;object-fit:contain}
+#albumDetail p{margin:4px 0}
+#versions{color:var(--accent);padding:8px 14px}
+#deviceName{white-space:pre-line}
 </style>
 <body><div class="haze"></div><div class="shade"></div>
 <dialog id="pairing" aria-labelledby="pairTitle">
@@ -189,6 +209,9 @@ body.large nav button:not(#toggle),body.large #toggle{width:100%;height:clamp(90
 <dialog id="info">
   <h2>播放详情<button id="dismiss" aria-label="关闭"><svg viewBox="0 0 24 24" class="line"><path d="M6 6l12 12M6 18L18 6"/></svg></button></h2>
   <dl><dt>曲目</dt><dd id="trackName"></dd><dt>艺人</dt><dd id="trackArtist"></dd><dt>专辑</dt><dd id="album"></dd><dt>播放设备</dt><dd id="deviceName"></dd><dt>播放器</dt><dd id="version">Roon</dd></dl>
+  <div class="bookTools" id="bookTools" hidden>
+    <button id="albumSearch">查找专辑</button><button id="savedButton">我的音乐</button>
+  </div>
   <button id="largeMode">开启床头大按键</button>
   <section id="pathPanel" hidden>
     <h3>最近的信号路径</h3>
@@ -196,6 +219,16 @@ body.large nav button:not(#toggle),body.large #toggle{width:100%;height:clamp(90
     <p id="pathText" role="status"></p>
     <ol id="steps"></ol>
   </section>
+</dialog>
+<dialog id="saved" class="sheet" aria-labelledby="savedTitle">
+  <h2 id="savedTitle">我的音乐<button class="close" aria-label="关闭我的音乐">×</button></h2>
+  <div class="bookTools"><button id="favoritesTab">收藏</button><button id="recentTab">最近播放</button></div>
+  <p>保存在电脑上，已配对设备可见。点歌曲可在 Roon 曲库中查找。</p>
+  <div class="bookTools" id="historyTools" hidden>
+    <button id="recordHistory">记录所有播放区</button><button id="clearRecent">清空最近播放</button>
+  </div>
+  <p id="savedHint" role="status"></p>
+  <div id="savedRows"></div>
 </dialog>
 <dialog id="queue" class="sheet" aria-labelledby="queueTitle">
   <h2 id="queueTitle">播放队列<button class="close" aria-label="关闭播放队列">×</button></h2>
@@ -279,6 +312,7 @@ body.large nav button:not(#toggle),body.large #toggle{width:100%;height:clamp(90
 <div class="player">
   <div class="meta">
     <div class="copy"><h1 id="title">连接 Roon</h1><p id="artist"></p></div>
+    <button id="favorite" hidden aria-label="收藏当前歌曲" aria-pressed="false"><svg viewBox="0 0 24 24" class="line"><path d="M12 21 4 13C-2 6 7 0 12 6C17 0 26 6 20 13Z"/></svg></button>
     <button id="more" aria-label="播放详情" aria-haspopup="dialog"><svg viewBox="0 0 24 24"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg></button>
   </div>
   <input type="range" id="bar" aria-label="播放进度" min="0" max="1" value="0" disabled>
@@ -403,7 +437,15 @@ function draw(msg=''){
   $('title').textContent=z?.title||(z?'暂无曲目':msg||'请选择播放区');
   $('artist').textContent=z?.artist||'';
   $('trackName').textContent=z?.title||'—';$('trackArtist').textContent=z?.artist||'—';
-  $('album').textContent=z?.album||'—';$('deviceName').textContent=z?.name||'—';
+  $('album').textContent=z?.album||'—';
+  $('deviceName').textContent=z?[z.name,z.outputs?.length?'输出 · '+z.outputs.join(' + '):''].filter(Boolean).join('\n'):'—';
+  $('bookTools').hidden=!z||!z.outputs;
+  $('savedButton').disabled=typeof z?.favorite!=='boolean';
+  $('albumSearch').disabled=!z?.album;
+  $('favorite').hidden=typeof z?.favorite!=='boolean'||!z.title;
+  $('favorite').setAttribute('aria-pressed',String(!!z?.favorite));
+  $('favorite').setAttribute('aria-label',z?.favorite?'取消收藏':'收藏当前歌曲');
+  if(!z)$('saved').close();
   $('output').textContent=z?.name||(zones.length?'选择播放区':'等待播放区');
   showArt(z?.art||'');
   if(scrub&&(scrub.track!==z?.track||scrub.id!==selected||!z?.seekable)){
@@ -581,12 +623,13 @@ $('queueButton').onclick=()=>{
 };
 $('queue').onclose=()=>{queueSeq++;clearTimeout(queueTimer)};
 $('filter').oninput=renderQueue;
-let libStatus,libBusy=false,libPage,libSeq=0,libraryAfter=0;
+let libStatus,libBusy=false,libPage,libSeq=0,libraryAfter=0,initialQuery='',detailUrl='';
 const library=$('library');
 function libMessage(message){
   $('libHint').textContent=message;$('libHint').hidden=!message;
 }
 function clearLibrary(){
+  releaseDetail();
   library.classList.remove('menu');
   library.classList.add('compact');
   libPage=null;$('libRows').replaceChildren();
@@ -598,10 +641,39 @@ function libraryStatus(status){
   clearLibrary();
   $('libSearch').hidden=$('categories').hidden=status!=='ready';
   $('retryLibrary').hidden=status!=='offline';
-  if(status==='ready')startCategory('albums');
+  if(status==='ready'){
+    $('query').value=initialQuery;
+    startCategory(initialQuery?'search':'albums');
+    initialQuery='';
+  }
   else if(status==='authorizing')libMessage('请在电脑 Roon 的「设置 → 扩展」中启用 Bedside Library。完成后这里会自动打开曲库，关闭此页仍可切歌。');
   else if(status==='offline')libMessage('曲库未连接。请检查 Roon 扩展授权，其他遥控功能仍可使用。');
   else libMessage('正在连接 Roon 曲库…');
+}
+function releaseDetail(){
+  if(detailUrl)URL.revokeObjectURL(detailUrl);
+  detailUrl='';
+}
+async function renderDetail(page,list){
+  releaseDetail();
+  if(page.actions||!(page.album||page.subtitle||page.headings?.length||page.art))return;
+  const section=document.createElement('section'),copy=document.createElement('div');
+  section.id='albumDetail';section.append(copy);list.append(section);
+  for(const line of [page.subtitle,...(page.headings||[]).slice(0,3)].filter(Boolean)){
+    const label=document.createElement('p');label.textContent=line;copy.append(label);
+  }
+  if(page.album&&page.title){
+    const button=document.createElement('button');button.id='versions';button.textContent='查找同名版本';
+    button.onclick=()=>{$('query').value=page.title.slice(0,100);startCategory('search')};
+    copy.append(button);
+  }
+  if(!page.art)return;
+  try{
+    const r=await fetch('/art/'+encodeURIComponent(page.art),{headers:{Authorization:'Bearer '+token},signal:AbortSignal.timeout(6000)});
+    if(!r.ok)return;
+    const blob=await r.blob();if(libPage!==page)return;
+    const img=new Image();img.alt='专辑封面';img.src=detailUrl=URL.createObjectURL(blob);section.prepend(img);
+  }catch{}
 }
 function renderLibrary(page){
   libPage=page;
@@ -612,6 +684,7 @@ function renderLibrary(page){
   $('libRange').textContent=(page.offset+1)+'–'+Math.min(page.count,page.offset+40)+' / '+page.count;
   const list=$('libRows');
   list.replaceChildren();list.scrollTop=0;
+  renderDetail(page,list);
   const hasActions=page.actions||page.rows.some(row=>row.action!=='open');
   library.classList.toggle('compact',hasActions||!page.rows.length);
   library.classList.toggle('menu',hasActions&&page.back);
@@ -684,16 +757,74 @@ $('libNext').onclick=()=>browse('forward');
 $('libPrev').onclick=()=>browse('previous');
 $('libBack').onclick=()=>browse('back');
 $('retryLibrary').onclick=()=>browse('connect');
-$('libraryButton').onclick=()=>{
+function openLibrary(query=''){
+  initialQuery=query.slice(0,100);
   $('libZone').textContent=current().name;
   $('query').value='';
   library.showModal();libraryStatus('connecting');browse('connect');
-};
+}
+$('libraryButton').onclick=()=>openLibrary();
+$('albumSearch').onclick=()=>{$('info').close();openLibrary(current().album)};
 library.onclose=()=>{
   libSeq++;libBusy=false;libStatus=null;
   library.setAttribute('aria-busy','false');$('libRows').inert=false;
   clearLibrary();
 };
+let savedView='favorites',savedData,saving=false;
+function drawSaved(){
+  const history=savedView==='recent';
+  $('favoritesTab').setAttribute('aria-pressed',String(!history));
+  $('recentTab').setAttribute('aria-pressed',String(history));
+  $('historyTools').hidden=!history||!savedData;
+  const list=$('savedRows');list.replaceChildren();
+  if(!savedData)return;
+  const items=savedData[savedView];
+  $('recordHistory').setAttribute('aria-pressed',String(savedData.record));
+  $('recordHistory').textContent=savedData.record?'停止记录':'记录所有播放区';
+  $('clearRecent').disabled=!items.length;
+  $('savedHint').textContent=items.length?items.length+' 首':history?'还没有最近播放记录':'点曲名旁的爱心收藏歌曲';
+  for(const item of items){
+    const row=document.createElement('div'),button=document.createElement('button'),copy=document.createElement('span');
+    const title=document.createElement('b'),sub=document.createElement('small');
+    row.className='bookItem';button.className='track';title.textContent=item.title;
+    sub.textContent=[item.artist,item.album].filter(Boolean).join(' · ');
+    copy.append(title,sub);button.append(copy);row.append(button);
+    button.onclick=()=>{$('saved').close();openLibrary(item.title)};
+    if(!history){
+      const remove=document.createElement('button');remove.className='remove';remove.textContent='移除';
+      remove.onclick=()=>saveMusic('remove',item.id);
+      row.append(remove);
+    }
+    list.append(row);
+  }
+}
+async function saveMusic(op,value){
+  if(saving||!current())return;
+  saving=true;$('favorite').disabled=true;
+  try{
+    if(op){
+      await api('/collection',{id:selected,op,value,track:current().track});
+      await refresh();
+    }
+    if($('saved').open){
+      savedData=await api('/collection');
+      drawSaved();
+    }
+  }catch{
+    const message='无法更新，请检查电脑连接或重新打开';
+    if($('saved').open)$('savedHint').textContent=message;
+    else notify(message);
+  }finally{saving=false;$('favorite').disabled=false}
+}
+$('favorite').onclick=()=>saveMusic('favorite',!current().favorite);
+$('savedButton').onclick=()=>{
+  $('info').close();savedView='favorites';savedData=null;drawSaved();
+  $('savedHint').textContent='正在读取…';$('saved').showModal();saveMusic();
+};
+$('favoritesTab').onclick=()=>{savedView='favorites';drawSaved()};
+$('recentTab').onclick=()=>{savedView='recent';drawSaved();saveMusic()};
+$('recordHistory').onclick=()=>saveMusic('record',!savedData.record);
+$('clearRecent').onclick=()=>{if(confirm('清空电脑上的全部最近播放？收藏会保留。'))saveMusic('clear')};
 function updateSleep(){
   const z=current();
   $('sleepHint').textContent=z.name+(z.sleep?' · '+countdown(z.sleep)+' 后暂停':z.sleepTracks?' · 剩余 '+z.sleepTracks+' 首（含本首）':'');

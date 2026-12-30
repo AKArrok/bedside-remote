@@ -12,7 +12,8 @@ import org.json.JSONObject;
 
 public final class MainActivity extends Activity {
     private static final int MINT=0xffa1e7c2, INK=0xff10171d, WHITE=0xfff3f5f7, MUTED=0xffc0c9ce;
-    private RemoteService remote;
+    RemoteService remote;
+    private Panels panels;
     private LinearLayout root,form,player,choices;
     private TextView status,title,artist;
     private Button connect,prev,play,next,quit;
@@ -30,18 +31,18 @@ public final class MainActivity extends Activity {
         }
     };
 
-    private int dp(int n){return Math.round(n*getResources().getDisplayMetrics().density);}
-    private LinearLayout column(LinearLayout parent){
+    int dp(int n){return Math.round(n*getResources().getDisplayMetrics().density);}
+    LinearLayout column(LinearLayout parent){
         LinearLayout v=new LinearLayout(this);
         v.setOrientation(LinearLayout.VERTICAL);
         if(parent!=null)parent.addView(v,new LinearLayout.LayoutParams(-1,-2));
         return v;
     }
-    private GradientDrawable surface(int color){
+    GradientDrawable surface(int color){
         GradientDrawable bg=new GradientDrawable();
         bg.setColor(color);bg.setCornerRadius(dp(17));return bg;
     }
-    private TextView label(LinearLayout parent,String text,int size,int color){
+    TextView label(LinearLayout parent,String text,int size,int color){
         TextView t=new TextView(this);
         t.setText(text);t.setTextSize(size);t.setTextColor(color);t.setPadding(0,dp(8),0,dp(6));
         if(size>21)t.setTypeface(Typeface.DEFAULT_BOLD);
@@ -55,7 +56,7 @@ public final class MainActivity extends Activity {
         LinearLayout.LayoutParams params=new LinearLayout.LayoutParams(-1,dp(58));params.topMargin=dp(12);
         form.addView(v,params);return v;
     }
-    private Button button(LinearLayout parent,String text,boolean primary,View.OnClickListener click){
+    Button button(LinearLayout parent,String text,boolean primary,View.OnClickListener click){
         Button b=new Button(this);
         b.setText(text);b.setAllCaps(false);b.setTextSize(17);b.setTextColor(primary?INK:WHITE);
         b.setBackground(surface(primary?MINT:0xff303e47));b.setOnClickListener(click);
@@ -88,11 +89,15 @@ public final class MainActivity extends Activity {
         connect.setEnabled(false);
         player=column(root);player.setVisibility(View.GONE);
         choices=column(player);
+        panels=new Panels(this,player);
         title=label(player,"",31,WHITE);artist=label(player,"",19,MUTED);
+        title.setMaxLines(2);artist.setMaxLines(1);
+        panels.progress(player);
         LinearLayout row=column(player);row.setOrientation(LinearLayout.HORIZONTAL);
         prev=button(row,"上一首",false,v->remote.send("previous"));
         play=button(row,"播放",true,v->remote.send(remote.allowed("pause")?"pause":"play"));
         next=button(row,"下一首",false,v->remote.send("next"));
+        panels.controls(player);
         label(player,"锁屏后可使用系统媒体控件。切换播放区前请确认耳机和音量。",15,MUTED);
         quit=button(player,"断开遥控",false,v->remote.disconnect("已断开，电脑播放不受影响"));
         label(root,"音乐始终由电脑播放，手机不接收音频。",14,MUTED);
@@ -120,7 +125,7 @@ public final class MainActivity extends Activity {
         }
         if(!signature.equals(names.toString())){
             signature=names.toString();choices.removeAllViews();
-            if(remote.zones.length()>1||remote.current()==null){
+            if(remote.current()==null){
                 for(int i=0;i<remote.zones.length();i++){
                     JSONObject z=remote.zones.optJSONObject(i);
                     if(z==null)continue;
@@ -130,6 +135,7 @@ public final class MainActivity extends Activity {
             }
         }
         JSONObject z=remote.current();
+        panels.update(z);
         title.setText(z==null?"":z.optString("title"));artist.setText(z==null?"":z.optString("artist"));
         play.setText(remote.allowed("pause")?"暂停":"播放");
         enable(prev,remote.allowed("previous"));enable(next,remote.allowed("next"));
@@ -140,8 +146,10 @@ public final class MainActivity extends Activity {
         bindService(new Intent(this,RemoteService.class),connection,BIND_AUTO_CREATE);
     }
     @Override protected void onStop(){
+        panels.hide();
         if(remote!=null)remote.listener=null;
         remote=null;connect.setEnabled(false);
         unbindService(connection);super.onStop();
     }
+    @Override protected void onDestroy(){panels.destroy();super.onDestroy();}
 }

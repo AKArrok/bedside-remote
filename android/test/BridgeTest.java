@@ -52,6 +52,23 @@ public final class BridgeTest {
         String payload="{\"id\":\"desk\",\"action\":\"pause\"}";
         b.command(payload);
         check(last.body.toString("UTF-8").equals(payload)&&last.getURL().getPath().equals("/command"));
+        b.queue("区 A/B");
+        check(last.getURL().getPath().equals("/queue/%E5%8C%BA%20A%2FB"));
+        b.signal("out+1");
+        check(last.getURL().getPath().equals("/signal/out%2B1"));
+        b.cover("cover/?");
+        check(last.getURL().getPath().equals("/art/cover%2F%3F"));
+        check(last.getRequestProperty("Accept").contains("image/jpeg"));
+        b.collection(null);
+        check(last.getRequestMethod().equals("GET")&&last.getURL().getPath().equals("/collection"));
+        b.collection("{\"op\":\"favorite\"}");
+        check(last.getRequestMethod().equals("POST")&&last.getRequestProperty("Origin").equals(b.base));
+        String search="{\"query\":\"微光\"}";
+        b.library(search);
+        check("android".equals(last.getRequestProperty("X-Bedside-Client")));
+        check(last.getURL().getPath().equals("/library")&&last.body.toString("UTF-8").equals(search));
+        check(last.getReadTimeout()>=18000);
+        try{b.cover("..");throw new AssertionError();}catch(IOException expected){}
         for(int error:new int[]{302,401,403,409,429,503}){
             status=error;
             int before=requests;
@@ -63,6 +80,6 @@ public final class BridgeTest {
         check(!Bridge.allowed("pause",actions,6500));
         check(!Bridge.allowed("play",actions,50));
         check(!Bridge.allowed("unsafe",actions,50));
-        System.out.println("PASS local endpoints, pairing, state, command, redirects, no retries, stale controls");
+        System.out.println("PASS local endpoints, pairing, command, artwork, queue, signal, collection, library, redirects, stale controls");
     }
 }

@@ -10,16 +10,18 @@ import { Remote,actions,portFromLog,capabilities } from './roon.mjs';
 import { SleepTimers,durations,maxMinutes,maxTracks,canCount } from './sleep.mjs';
 import { readSignal } from './signal.mjs';
 import { Library } from './library.mjs';
+import { Collection } from './collection.mjs';
 
 const root=dirname(fileURLToPath(import.meta.url));
 const home=join(root,'../../work/local');
 const directory=existsSync(join(home,'bedside.json'))?home:join(root,'.local');
 const remote=new Remote(directory);
-let library;
+let library,appLibrary,collection;
 function startLibrary(){
   if(!library||library.client.status==='offline'){
     const client=new Remote(directory,remote.port,remote.core);
     library=new Library(client);
+    appLibrary=new Library(client);
     client.connect().then(()=>console.log('Library ready')).catch(()=>{
       client.socket?.close();
       client.status='offline';
@@ -49,6 +51,7 @@ let paired=false;
 function snapshot(){
   const zones=remote.zones.map(z=>({
     id:z.zone_id, name:z.display_name, state:z.state,
+    favorite:collection&&!collection.unavailable?collection.favorite(z):null,
     title:z.now_playing?.three_line?.line1||z.now_playing?.two_line?.line1||z.now_playing?.one_line?.line1||'',
     artist:z.now_playing?.three_line?.line2||z.now_playing?.two_line?.line2||'',
     album:z.now_playing?.three_line?.line3||'',art:z.now_playing?.image_key||'',
@@ -56,7 +59,7 @@ function snapshot(){
     actions:actions.filter(a=>z['is_'+a+'_allowed']),
     ...capabilities(z),sleep:timers.remaining(z),sleepTracks:timers.count(z),canCount:canCount(z)
   }));
-  return {status:remote.status,version:remote.version,zones,durations,maxMinutes,maxTracks,api:5,
+  return {status:remote.status,version:remote.version,zones,durations,maxMinutes,maxTracks,api:6,
     library:library?.client.status||'idle'};
 }
 let busy=false, last=0, lastTimer=0;
@@ -78,6 +81,11 @@ const server=createServer(async(req,res)=>{
     return json(200,{token});
   }
   if(req.headers.authorization!=='Bearer '+token)return json(401);
+  const browser=req.headers['x-bedside-client']==='android'?appLibrary:library;
+  if(req.method==='GET'&&req.url==='/collection'){
+    if(remote.status!=='ready'||!collection||collection.unavailable)return json(503);
+    return json(200,collection.list());
+  }
   if(req.method==='GET'&&req.url.startsWith('/signal/')){
     const zone=remote.zones.find(z=>req.url==='/signal/'+encodeURIComponent(z.zone_id));
     if(!zone||remote.status!=='ready')return json(404);
@@ -90,7 +98,7 @@ const server=createServer(async(req,res)=>{
     catch{return json(502)}
   }
   if(req.method==='GET'&&req.url.startsWith('/art/')){
-    const key=remote.zones.map(z=>z.now_playing?.image_key)
+    const key=remote.zones.map(z=>z.now_playing?.image_key).concat(browser?.client.status==='ready'?browser.page?.image:null)
       .find(k=>k&&req.url==='/art/'+encodeURIComponent(k));
     if(!key||remote.status!=='ready')return json(404);
     try{
@@ -107,7 +115,7 @@ const server=createServer(async(req,res)=>{
     if(!paired&&req.socket.remoteAddress!==bind){paired=true;console.log('Mobile connected')}
     return json(200,snapshot());
   }
-  if(req.method!=='POST'||!['/command','/library'].includes(req.url)||req.headers.origin!==base)return json(403);
+  if(req.method!=='POST'||!['/command','/library','/collection'].includes(req.url)||req.headers.origin!==base)return json(403);
   if(remote.status!=='ready')return json(503);
   const parts=[];
   let size=0;
@@ -116,12 +124,18 @@ const server=createServer(async(req,res)=>{
     const input=JSON.parse(Buffer.concat(parts).toString('utf8'));
     const {id,action,value,track,op}=input;
     if(remote.status!=='ready'||!remote.zones.some(z=>z.zone_id===id))return json(400);
+    if(req.url==='/collection'){
+      try{
+        collection.update(remote.zone(id),input);
+        return json(200,{ok:true});
+      }catch{return json(409)}
+    }
     if(req.url==='/library'){
       if(op==='connect')return json(200,startLibrary());
-      if(library?.client.status!=='ready')return json(503);
-      if(library.busy)return json(429);
+      if(browser?.client.status!=='ready'||browser.client!==library?.client)return json(503);
+      if(browser.busy)return json(429);
       if(op!=='enqueue'){
-        try{return json(200,await library.run(input))}
+        try{return json(200,await browser.run(input))}
         catch{return json(409)}
       }
     }else if(!commands.includes(action))return json(400);
@@ -131,7 +145,7 @@ const server=createServer(async(req,res)=>{
     if(timerRequest)lastTimer=Date.now();
     else last=Date.now();
     try{
-      if(req.url==='/library')return json(200,await library.run(input));
+      if(req.url==='/library')return json(200,await browser.run(input));
       if(action==='sleep')timers.set(remote.zone(id),value);
       else if(action==='sleepTracks'){
         await remote.refresh();
@@ -167,11 +181,13 @@ for(;;){
   try{
     remote.port=portFromLog();
     await remote.connect();
+    collection=new Collection(directory,remote.core);
     console.log('Ready. Zones:',remote.zones.length);
     while(remote.status==='ready'){
       await sleep(timers.interval());
       if(!busy&&remote.status==='ready'){
         await remote.refresh();
+        try{collection.observe(remote.zones)}catch{collection.unavailable=true}
         if(!busy&&timers.entries.size){
           busy=true;
           try{await timers.check(remote)}finally{busy=false}
@@ -182,7 +198,7 @@ for(;;){
     console.log('Waiting for Roon:',e.message);
     remote.socket?.close();
   }
-  library?.client.socket?.close();library=undefined;
+  library?.client.socket?.close();library=undefined;appLibrary=undefined;collection=undefined;
   remote.status='offline';remote.zones=[];timers.entries.clear();
   await sleep(4000);
 }

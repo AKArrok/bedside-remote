@@ -42,6 +42,11 @@ export class Library {
     try{return await this.navigate(input)}
     finally{this.busy=false}
   }
+  thumbnail(revision,index){
+    if(this.page?.revision!==revision||!Number.isInteger(index))return null;
+    const item=this.page.items[index];
+    return kind(item)==='open'?item.image_key||null:null;
+  }
   async navigate({id,op,category,query,revision,index,position}){
     let list,offset=0,selection;
     if(op==='start'){
@@ -97,7 +102,7 @@ export class Library {
     for(const [index,item] of items.entries()){
       const action=kind(item);
       if(!action)continue;
-      rows.push({index,action,title:item.title,subtitle:item.subtitle||''});
+      rows.push({index,action,title:item.title,subtitle:item.subtitle||'',thumbnail:!!this.thumbnail(token,index)});
     }
     const headings=items.filter(i=>i.hint==='header').map(i=>[i.title,i.subtitle].filter(Boolean).join(' · '));
     return {revision:token,title:list.title||selection?.title,count:list.count,offset,rows,

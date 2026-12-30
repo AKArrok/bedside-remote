@@ -97,12 +97,15 @@ const server=createServer(async(req,res)=>{
     try{return json(200,{items:await remote.queue(zone.zone_id)})}
     catch{return json(502)}
   }
-  if(req.method==='GET'&&req.url.startsWith('/art/')){
-    const key=remote.zones.map(z=>z.now_playing?.image_key).concat(browser?.client.status==='ready'?browser.page?.image:null)
+  const thumb=req.url.match(/^\/thumb\/([a-zA-Z0-9_-]{16})\/(\d{1,2})$/);
+  if(req.method==='GET'&&(thumb||req.url.startsWith('/art/'))){
+    const key=thumb?(browser?.client.status==='ready'&&browser.thumbnail(thumb[1],Number(thumb[2]))):
+      remote.zones.map(z=>z.now_playing?.image_key).concat(browser?.client.status==='ready'?browser.page?.image:null)
       .find(k=>k&&req.url==='/art/'+encodeURIComponent(k));
     if(!key||remote.status!=='ready')return json(404);
     try{
-      const url='http://127.0.0.1:'+remote.port+'/api/image/'+encodeURIComponent(key)+'?scale=fit&width=800&height=800&format=image/jpeg';
+      const size=thumb?144:800;
+      const url='http://127.0.0.1:'+remote.port+'/api/image/'+encodeURIComponent(key)+'?scale=fit&width='+size+'&height='+size+'&format=image/jpeg';
       const image=await fetch(url,{redirect:'error',signal:AbortSignal.timeout(4500)});
       const type=image.headers.get('content-type')?.split(';')[0];
       if(!image.ok||!['image/jpeg','image/png'].includes(type))return json(404);

@@ -44,6 +44,10 @@ final class Bridge {
     String queue(String zone) throws IOException { return exchange("/queue/"+segment(zone),null,null); }
     String signal(String zone) throws IOException { return exchange("/signal/"+segment(zone),null,null); }
     byte[] cover(String key) throws IOException { return fetch("/art/"+segment(key),null,null,true); }
+    byte[] thumbnail(String revision,int index) throws IOException {
+        if(!revision.matches("[A-Za-z0-9_-]{16}")||index<0||index>=40)throw new IOException();
+        return fetch("/thumb/"+revision+"/"+index,null,null,true);
+    }
 
     private static String segment(String text) throws IOException {
         if(text==null||text.isEmpty()||text.equals(".")||text.equals(".."))throw new IOException();

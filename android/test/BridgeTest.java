@@ -59,6 +59,9 @@ public final class BridgeTest {
         b.cover("cover/?");
         check(last.getURL().getPath().equals("/art/cover%2F%3F"));
         check(last.getRequestProperty("Accept").contains("image/jpeg"));
+        b.thumbnail("0123456789abcdef",39);
+        check(last.getURL().getPath().equals("/thumb/0123456789abcdef/39"));
+        try{b.thumbnail("0123456789abcdef",40);throw new AssertionError();}catch(IOException expected){}
         b.collection(null);
         check(last.getRequestMethod().equals("GET")&&last.getURL().getPath().equals("/collection"));
         b.collection("{\"op\":\"favorite\"}");

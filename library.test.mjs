@@ -23,6 +23,16 @@ function setup(){
   return {run,list,requests,responses};
 }
 
+test('thumbnail access is limited to navigable items on the active page',async()=>{
+  const lib=new Library({});
+  lib.page={revision:'live',items:[{...album,image_key:'cover'},{...actions[0],image_key:'hidden'}]};
+  assert.equal(lib.thumbnail('live',0),'cover');
+  for(const index of [1,-1,2,'0'])assert.equal(lib.thumbnail('live',index),null);
+  assert.equal(lib.thumbnail('old',0),null);
+  lib.page=null;
+  assert.equal(lib.thumbnail('live',0),null);
+});
+
 test('album details use supplied headings and preserve edition metadata on return',async()=>{
   const {run,list}=setup();
   list([{...album,subtitle:'Artist · 2025 · Studio edition',image_key:'art'}]);

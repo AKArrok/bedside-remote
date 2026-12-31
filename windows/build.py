@@ -13,7 +13,7 @@ HERE = Path(__file__).resolve().parent
 BUILD = HERE / 'build'
 NODE = 'node-v22.24.0-win-x64'
 MUTAGEN = 'mutagen-1.48.1-py3-none-any.whl'
-APP = """Bedside.pyw launcher.py panel.py network.ps1 radio.py local_lyrics.py
+APP = """Bedside.pyw launcher.py panel.py network.ps1 radio.py local_lyrics.py updates.mjs windows/VERSION
 server.mjs collection.mjs devices.mjs library.mjs lyrics.mjs roon.mjs signal.mjs sleep.mjs remote.html"""
 
 
@@ -91,7 +91,10 @@ def main():
     bundle(target,args.python,args.packages)
     (BUILD/'id.txt').write_text(hashlib.sha256(target.read_bytes()).hexdigest()[:20],encoding='ascii')
     compiler = Path(os.environ['SystemRoot'])/'Microsoft.NET/Framework64/v4.0.30319/csc.exe'
-    exe = 'Bedside-Windows-x64-0.11.4.exe'
+    version = (HERE/'VERSION').read_text('ascii').strip()
+    if f'AssemblyVersion("{version}.0")' not in (HERE/'Bedside.cs').read_text('utf8'):
+        raise ValueError('Windows VERSION does not match AssemblyVersion')
+    exe = f'Bedside-Windows-x64-{version}.exe'
     subprocess.run([str(compiler),'/nologo','/codepage:65001','/main:VersionTest','/r:System.Drawing.dll',
                     '/r:System.Windows.Forms.dll','/r:System.IO.Compression.dll','/r:System.IO.Compression.FileSystem.dll',
                     '/out:VersionTest.exe',str(HERE/'Bedside.cs'),str(HERE/'VersionTest.cs')],cwd=BUILD,check=True)

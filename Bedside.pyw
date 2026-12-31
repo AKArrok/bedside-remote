@@ -1,6 +1,7 @@
 """Windows pairing panel. The QR and session link stay on this PC."""
 import ctypes
 import json
+import os
 import queue
 import subprocess
 import sys
@@ -42,6 +43,9 @@ except OSError:
 events = queue.Queue()
 proc = current = None
 connected = online = False
+release_results = queue.Queue()
+checking = open_after_check = False
+available = None
 style = ttk.Style(root)
 style.theme_use('clam')
 style.configure('TCombobox',fieldbackground='#292627',background='#292627',foreground=TEXT,
@@ -188,8 +192,54 @@ def refresh_status():
     else:
         panel.status('等待 Roon')
 
+def release_label(text, color=SUBTLE):
+    for link in update_links:
+        link.configure(text=text, fg=color)
+
+def open_release():
+    url = launcher.RELEASES + '/tag/v' + available
+    try:
+        os.startfile(url)
+    except OSError:
+        messagebox.showerror('无法打开浏览器', '请手动访问 GitHub 发布页\n' + url)
+
+def check_release(manual=True):
+    global checking, open_after_check
+    if available:
+        if manual:
+            open_release()
+        return
+    if manual:
+        root.after_cancel(startup_check)
+        open_after_check = True
+        release_label('检查中…')
+    if checking:
+        return
+    checking = True
+    def lookup():
+        try:
+            release_results.put((True, launcher.newer_release()))
+        except (OSError, ValueError, subprocess.SubprocessError):
+            release_results.put((False, None))
+    threading.Thread(target=lookup, daemon=True).start()
+
+def finish_release_check():
+    global checking, open_after_check, available
+    ok, available = release_results.get_nowait()
+    manual = open_after_check
+    checking = open_after_check = False
+    if available:
+        release_label('更新 ' + available + ' ↗', ACCENT)
+        if manual:
+            open_release()
+    elif manual:
+        release_label('已是最新版' if ok else '检查失败，重试', GREEN if ok else WARN)
+        root.after(4000, lambda: release_label('检查更新') if not checking and not available else None)
+
 def update():
     global connected, online
+    if not release_results.empty():
+        finish_release_check()
     while not events.empty():
         line = events.get()
         if isinstance(line,tuple):
@@ -245,6 +295,16 @@ status = tk.Label(form,fg=SUBTLE,bg=BG,font=(UI,-p(14)),width=1,wraplength=p(306
 status.pack(fill='x',pady=p(10))
 options = tk.Frame(form,bg=BG)
 options.pack(fill='x')
+about = tk.Frame(form,bg=BG)
+about.pack(pady=(p(9),0))
+tk.Label(about,text='Bedside '+launcher.VERSION+'  · ',font=(UI,-p(13)),fg=SUBTLE,bg=BG).pack(side='left')
+update_links = []
+for parent in (about,panel.bar):
+    link = tk.Button(parent,text='检查更新',command=check_release,relief='flat',bd=0,
+                     highlightthickness=0,activebackground=BG,activeforeground=ACCENT,
+                     font=(UI,-p(13)),fg=SUBTLE,bg=BG,cursor='hand2')
+    link.pack(side='left' if parent is about else 'top',expand=True)
+    update_links.append(link)
 root.protocol('WM_DELETE_WINDOW',shutdown)
 try:
     if auto:
@@ -253,6 +313,7 @@ try:
         screen('Bedside','正在启动蓝牙…' if radio else '正在启动…')
         start_service([sys.argv[1] if len(sys.argv)>1 else '1','--bluetooth' if radio else '--panel',*([] if radio else sys.argv[2:3])])
     root.after(200,update)
+    startup_check = root.after(1200,check_release,False)
     root.mainloop()
 finally:
     if proc is not None and proc.poll() is None:

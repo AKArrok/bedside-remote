@@ -2,7 +2,21 @@ import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import patch
-from launcher import accepts, remember, saved_pair, start_roon
+from launcher import accepts, remember, saved_pair, start_roon, newer_release
+
+
+class ReleaseTest(unittest.TestCase):
+    @patch('launcher.VERSION', '0.11.9')
+    @patch('launcher.subprocess.check_output')
+    def test_stable_upgrade(self, check):
+        for response in [b'0.11.9', b'0.10.11']:
+            check.return_value = response
+            self.assertIsNone(newer_release())
+        check.return_value = b'0.11.10\n'
+        self.assertEqual(newer_release(), '0.11.10')
+        check.return_value = b'https://example.org'
+        with self.assertRaises(ValueError):
+            newer_release()
 
 
 class StartupTest(unittest.TestCase):

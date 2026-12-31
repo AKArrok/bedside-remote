@@ -1,14 +1,27 @@
 """Bedside's local, per-network Windows startup settings."""
 import json
 import os
+import re
 import subprocess
 from ipaddress import IPv4Address, IPv4Network
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
+VERSION = (ROOT / 'windows' / 'VERSION').read_text('ascii').strip()
+RELEASES = 'https://github.com/AKArrok/bedside-remote/releases'
 SETTINGS = Path(os.environ.get('BEDSIDE_DATA_DIR', ROOT / '.local')) / 'startup.json'
 NODE = str(ROOT / 'node.exe') if (ROOT / 'node.exe').is_file() else 'node.exe'
 POWERSHELL = Path(os.environ.get('SystemRoot', 'C:/Windows')) / 'System32/WindowsPowerShell/v1.0/powershell.exe'
+
+
+def newer_release():
+    version = subprocess.check_output([NODE, 'updates.mjs'], cwd=ROOT, timeout=10,
+                                      creationflags=subprocess.CREATE_NO_WINDOW).decode('ascii').strip()
+    if not re.fullmatch(r'[0-9]{1,6}\.[0-9]{1,6}\.[0-9]{1,6}', version):
+        raise ValueError('Invalid release version')
+    if tuple(map(int, version.split('.'))) > tuple(map(int, VERSION.split('.'))):
+        return version
+    return None
 
 
 def network_command(mode, *args):

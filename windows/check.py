@@ -32,6 +32,7 @@ subprocess.run([launcher.NODE, '--input-type=module', '-e', """
     import {localLyrics} from './lyrics.mjs';
     import './library.mjs';
     import './roon.mjs';
+    import './updates.mjs';
     const require=createRequire(import.meta.url);
     const QR=require('./node_modules/npm/node_modules/qrcode-terminal/vendor/QRCode');
     const qr=new QR(-1,0);

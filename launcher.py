@@ -6,7 +6,8 @@ from ipaddress import IPv4Address, IPv4Network
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
-SETTINGS = ROOT / '.local' / 'startup.json'
+SETTINGS = Path(os.environ.get('BEDSIDE_DATA_DIR', ROOT / '.local')) / 'startup.json'
+NODE = str(ROOT / 'node.exe') if (ROOT / 'node.exe').is_file() else 'node.exe'
 POWERSHELL = Path(os.environ.get('SystemRoot', 'C:/Windows')) / 'System32/WindowsPowerShell/v1.0/powershell.exe'
 
 
@@ -16,7 +17,7 @@ def network_command(mode, *args):
 
 
 def inspect():
-    version = subprocess.check_output(['node.exe', '--version'], creationflags=subprocess.CREATE_NO_WINDOW,
+    version = subprocess.check_output([NODE, '--version'], creationflags=subprocess.CREATE_NO_WINDOW,
                                       timeout=6).decode().strip()
     if tuple(map(int, version.lstrip('v').split('.')[:2])) < (22, 16):
         raise RuntimeError('请安装 Node.js 22.16 或更高版本后重试')

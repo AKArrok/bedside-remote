@@ -2,7 +2,7 @@
 
 **躺着听歌，用手机控制电脑上的 Roon。** 在安卓锁屏上切歌，在床头翻专辑，或让播放在这首结束时暂停。电脑仍通过原来的 DAC、耳放或扬声器播放，手机只负责遥控。
 
-[下载 Windows 电脑端](https://github.com/AKArrok/bedside-remote/releases/download/v0.11.1/Bedside-Windows-0.11.1.zip) · [下载 Android APK](https://github.com/AKArrok/bedside-remote/releases/download/v0.11.1/Bedside-Android-0.11.1.apk) · [版本说明与校验值](https://github.com/AKArrok/bedside-remote/releases/tag/v0.11.1) · [使用手册](docs/manual.md)
+[下载 Windows x64 单文件 EXE](https://github.com/AKArrok/bedside-remote/releases/download/v0.11.2/Bedside-Windows-x64-0.11.2.exe) · [下载 Android APK](https://github.com/AKArrok/bedside-remote/releases/download/v0.11.2/Bedside-Android-0.11.1.apk) · [版本说明与校验值](https://github.com/AKArrok/bedside-remote/releases/tag/v0.11.2) · [使用手册](docs/manual.md)
 
 <p align="center">
   <img src="docs/images/android-demo.png" height="420" alt="Bedside 安卓播放页，使用虚构曲目演示封面、进度和控制键">
@@ -16,22 +16,22 @@
 
 | 使用方式 | 需要下载 | 适用场景 |
 | --- | --- | --- |
-| Android 8.0 及以上 | Windows ZIP 和 Android APK | 锁屏遥控、记住电脑、封面手势 |
-| 手机浏览器 | 只下载 Windows ZIP | 扫码打开，无需安装手机 App |
+| Android 8.0 及以上 | Windows EXE 和 Android APK | 锁屏遥控、记住电脑、封面手势 |
+| 手机浏览器 | 只下载 Windows EXE | 扫码打开，无需安装手机 App |
 
-Windows 包内已包含网页和启动脚本。请先在电脑安装可正常播放的 Roon、[Node.js](https://nodejs.org/) 22.16 或更高版本，以及带 Tcl/Tk 的 [Python](https://www.python.org/downloads/windows/) 3.9 或更高版本。请确保在终端能运行 `node`、`python` 和 `pythonw`。Windows 包未捆绑上述运行环境。
+**电脑只需已装好并能正常播放的 Roon。** Windows 10/11 x64 单文件版内置 Node.js、Python、Tk、二维码和本地歌词组件。首次打开会自动解压到当前用户的应用目录，以后复用。无需安装开发工具或修改 PATH。使用系统自带的 Windows PowerShell 和 .NET Framework。
 
 ## 第一次连接
 
 1. **接入同一可信网络。** 电脑可以接网线，手机连同一路由器的 Wi-Fi。先在电脑 Roon 中选好播放区并核对音量。
-2. **启动电脑端。** 完整解压 Windows ZIP，双击 `Start.cmd`。在电脑窗口选择专用网络，填入**手机的 IPv4 地址**，可在手机 Wi-Fi 详情中找到。确认 Windows 临时放行提示。
+2. **启动电脑端。** 双击下载的 `Bedside-Windows-x64-0.11.2.exe`。首次启动请等几秒。在电脑窗口选择专用网络，填入**手机的 IPv4 地址**，可在手机 Wi-Fi 详情中找到。确认 Windows 临时放行提示。
 3. **授权 Roon。** 在 Roon 的「设置 → 扩展」启用 **Bedside Remote**。第一次打开曲库时再启用 **Bedside Library**。
 4. **连接手机。** 安卓 App 填**电脑的 IPv4 地址**和六位码，地址只填数字和点，勾选「记住这台电脑」。用浏览器时直接扫电脑上的二维码，或打开窗口中的完整网址并填码。
 5. **确认播放区。** 点封面左上角的设备名选择要控制的播放区。连接本身不会开始播放。使用期间保留电脑端窗口，结束时点「停止遥控」。
 
-以后双击 `Start.cmd` 即可复用网络设置并尝试启动 Roon，Windows 可能再次要求确认。手机 IP 变动时点「连接设置 → 更换手机地址」。电脑 IP 变动时，在安卓端用新地址重新配对。
+以后双击同一个 EXE 即可复用网络设置并尝试启动 Roon，Windows 可能再次要求确认。手机 IP 变动时点「连接设置 → 更换手机地址」。电脑 IP 变动时，在安卓端用新地址重新配对。
 
-> **从调试版升级**　v0.11.1 首次使用独立发布签名。旧调试 APK 无法直接覆盖安装。卸载旧版会清除手机上的配对与偏好，安装公开版后需要重新配对。更新电脑端前先退出程序，保留原来的 `.local` 目录。
+> **从调试版升级**　v0.11.1 首次使用独立发布签名。旧调试 APK 无法直接覆盖安装。卸载旧版会清除手机上的配对与偏好，安装公开版后需要重新配对。EXE 将用户数据单独存放在 `%LOCALAPPDATA%\Bedside\data`，升级时直接换用新 EXE。旧 ZIP 用户需要重新配对，或按[迁移说明](docs/manual.md)复制已有配置。
 
 ## 常用操作
 
@@ -48,14 +48,16 @@ Windows 包内已包含网页和启动脚本。请先在电脑安装可正常播
 
 - 局域网使用明文 HTTP。仅在可信专用网络中使用，不要将端口映射到公网或分享配对码、二维码和会话链接。一键启动时临时放行仅限选中的专用网卡、电脑地址和指定手机地址的 TCP 17895，关闭窗口会撤销本次规则。
 - Roon 授权、设备公钥、收藏和网络设置留在电脑。安卓私钥保存在 Android Keystore 中。请勿上传 `.local`、私人曲库或带有真实连接信息的截图。
-- 本地歌词默认从 `E:\MUSIC` 读取，可设置 `BEDSIDE_MUSIC_DIR`。建议用 `python -m pip install mutagen` 安装标签读取支持。打开歌词或在歌词页切歌时，若本地未匹配，会将当前歌名、艺人、专辑和时长发给 [LRCLIB](https://lrclib.net/docs)。不会上传音频。
+- 本地歌词默认从 `E:\MUSIC` 读取，可设置 `BEDSIDE_MUSIC_DIR`。EXE 已包含本地标签读取支持。打开歌词或在歌词页切歌时，若本地未匹配，会将当前歌名、艺人、专辑和时长发给 [LRCLIB](https://lrclib.net/docs)。不会上传音频。
 - 本项目为独立开发的第三方遥控器，需自行安装和授权 Roon。已在 Windows 上的 Roon 1.8 build 795 验证主要功能，其他版本尚未全面验证。蓝牙直连仍处于实验阶段。
 
 ## 开发与验证
 
 Android 原生 Java 客户端和移动网页共用 Windows 上的 Node.js 服务。服务通过本机 WebSocket 连接 Roon，负责播放区状态、曲库浏览和定时暂停。Python/Tk 负责桌面配对窗口，PowerShell 负责专用网络检查和临时入站规则。
 
-在仓库根目录运行以下命令。安卓构建与 JVM 通信测试见 [Android 开发说明](android/README.md)。
+[Windows 打包说明](windows/README.md) · [旧版脚本 ZIP](https://github.com/AKArrok/bedside-remote/releases/download/v0.11.1/Bedside-Windows-0.11.1.zip)
+
+从源码开发时请安装 Node.js 22.16+ 和 Python 3.9+（含 Tk）。在仓库根目录运行以下命令。安卓构建与 JVM 通信测试见 [Android 开发说明](android/README.md)。
 
 ```powershell
 node --test

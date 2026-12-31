@@ -16,7 +16,7 @@ import { Collection } from './collection.mjs';
 
 const root=dirname(fileURLToPath(import.meta.url));
 const home=join(root,'../../work/local');
-const directory=existsSync(join(home,'bedside.json'))?home:join(root,'.local');
+const directory=process.env.BEDSIDE_DATA_DIR || (existsSync(join(home,'bedside.json'))?home:join(root,'.local'));
 const emulator=process.argv[2]==='--emulator';
 const profile=emulator?join(directory,'emulator'):directory;
 if(emulator)mkdirSync(profile,{recursive:true});

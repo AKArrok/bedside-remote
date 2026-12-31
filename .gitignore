@@ -12,6 +12,7 @@ trusted-devices.json*
 __pycache__/
 node_modules/
 android/build/
+windows/build/
 *.jks
 *.keystore
 *.apk

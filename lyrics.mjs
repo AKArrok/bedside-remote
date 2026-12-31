@@ -4,7 +4,7 @@ import {fileURLToPath} from 'node:url';
 const script=fileURLToPath(new URL('local_lyrics.py',import.meta.url));
 export function localLyrics(info){
   return new Promise(resolve=>{
-    const child=execFile('python',['-I',script],{windowsHide:true,timeout:6500,maxBuffer:256*1024},(err,out)=>{
+    const child=execFile(process.env.BEDSIDE_PYTHON || 'python',['-I','-B',script],{windowsHide:true,timeout:6500,maxBuffer:256*1024},(err,out)=>{
       try{resolve(err?{}:JSON.parse(out))}catch{resolve({})}
     });
     child.stdin.on('error',()=>{});

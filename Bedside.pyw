@@ -28,6 +28,8 @@ if auto:
 ctypes.windll.user32.SetProcessDPIAware()
 root = tk.Tk()
 root.title('Bedside · 手机遥控' if auto else 'Bedside Remote')
+if (launcher.ROOT / 'bedside.ico').is_file():
+    root.iconbitmap(str(launcher.ROOT / 'bedside.ico'))
 root.configure(bg=BG)
 root.resizable(False, False)
 try:
@@ -174,7 +176,7 @@ def monitor(child, target):
 
 def start_service(args):
     global proc
-    proc = subprocess.Popen(['node.exe','server.mjs',*args],
+    proc = subprocess.Popen([launcher.NODE,'server.mjs',*args],
         cwd=Path(__file__).resolve().parent, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
         stdin=subprocess.PIPE if auto else None,
         text=True,encoding='utf8',creationflags=subprocess.CREATE_NO_WINDOW)

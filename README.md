@@ -11,7 +11,7 @@
 >
 > **Windows EXE 会在解压前检查版本。** 默认位置找不到 Roon 时，0.11.4 起可[手动选择安装目录](docs/manual.md#选择-roon-安装目录)。版本不符或无法确认时会提示并退出。GitHub 下载本身不受限制。[查看版本对照表](docs/manual.md#检查-roon-版本)
 
-[下载 Windows x64 单文件 EXE](https://github.com/AKArrok/bedside-remote/releases/download/v0.11.5/Bedside-Windows-x64-0.11.5.exe) · [下载 Android APK](https://github.com/AKArrok/bedside-remote/releases/download/v0.11.5/Bedside-Android-0.11.1.apk) · [版本说明与校验值](https://github.com/AKArrok/bedside-remote/releases/tag/v0.11.5) · [使用手册](docs/manual.md)
+[下载 Windows x64 单文件 EXE](https://github.com/AKArrok/bedside-remote/releases/download/v0.11.6/Bedside-Windows-x64-0.11.6.exe) · [下载 Android APK](https://github.com/AKArrok/bedside-remote/releases/download/v0.11.6/Bedside-Android-0.11.6.apk) · [版本说明与校验值](https://github.com/AKArrok/bedside-remote/releases/tag/v0.11.6) · [使用手册](docs/manual.md)
 
 <p align="center">
   <img src="docs/images/android-demo.png" height="420" alt="Bedside 安卓播放页，使用虚构曲目演示封面、进度和控制键">
@@ -33,7 +33,7 @@
 ## 第一次连接
 
 1. **接入同一可信网络。** 电脑可以接网线，手机连同一路由器的 Wi-Fi。先在电脑 Roon 中选好播放区并核对音量。
-2. **启动电脑端。** 双击下载的 `Bedside-Windows-x64-0.11.5.exe`。若弹出目录选择框，选中 Roon 文件夹或其中的 `Application` 文件夹，点击「检查版本」。在电脑窗口选择专用网络，填入**手机的 IPv4 地址**，可在手机 Wi-Fi 详情中找到。确认 Windows 临时放行提示。
+2. **启动电脑端。** 双击下载的 `Bedside-Windows-x64-0.11.6.exe`。若弹出目录选择框，选中 Roon 文件夹或其中的 `Application` 文件夹，点击「检查版本」。在电脑窗口选择专用网络，填入**手机的 IPv4 地址**，可在手机 Wi-Fi 详情中找到。确认 Windows 临时放行提示。
 3. **授权 Roon。** 在 Roon 的「设置 → 扩展」启用 **Bedside Remote**。第一次打开曲库时再启用 **Bedside Library**。
 4. **连接手机。** 安卓 App 填**电脑的 IPv4 地址**和六位码，地址只填数字和点，勾选「记住这台电脑」。用浏览器时直接扫电脑上的二维码，或打开窗口中的完整网址并填码。
 5. **确认播放区。** 点封面左上角的设备名选择要控制的播放区。连接本身不会开始播放。使用期间保留电脑端窗口，结束时点「停止遥控」。
@@ -44,7 +44,7 @@
 
 ## 更新电脑端
 
-从 0.11.5 起，Bedside 启动后会在后台检查 GitHub 上的 Windows 正式版。配对窗口下方点「检查更新」，有新版时默认浏览器会直接打开对应的发布页。下载新 EXE 后，先关闭旧版再双击新版，原有设置会保留。0.11.4 及以前的用户需要先[手动下载一次](https://github.com/AKArrok/bedside-remote/releases/download/v0.11.5/Bedside-Windows-x64-0.11.5.exe)。
+从 0.11.5 起，Bedside 启动后会在后台检查 GitHub 上的 Windows 正式版。配对窗口下方点「检查更新」，有新版时默认浏览器会直接打开对应的发布页。下载新 EXE 后，先关闭旧版再双击新版，原有设置会保留。0.11.4 及以前的用户需要先[手动下载一次](https://github.com/AKArrok/bedside-remote/releases/download/v0.11.6/Bedside-Windows-x64-0.11.6.exe)。
 
 ## 常用操作
 
@@ -61,7 +61,7 @@
 
 - 局域网使用明文 HTTP。仅在可信专用网络中使用，不要将端口映射到公网或分享配对码、二维码和会话链接。一键启动时临时放行仅限选中的专用网卡、电脑地址和指定手机地址的 TCP 17895，关闭窗口会撤销本次规则。
 - Roon 授权、设备公钥、收藏和网络设置留在电脑。安卓私钥保存在 Android Keystore 中。请勿上传 `.local`、私人曲库或带有真实连接信息的截图。
-- 本地歌词默认从 `E:\MUSIC` 读取，可设置 `BEDSIDE_MUSIC_DIR`。EXE 已包含本地标签读取支持。打开歌词或在歌词页切歌时，若本地未匹配，会将当前歌名、艺人、专辑和时长发给 [LRCLIB](https://lrclib.net/docs)。不会上传音频。
+- **歌词跟随 Roon 的曲库设置。** Bedside 自动读取 Roon「设置 → 存储空间」中已启用的本地音乐目录，无需重新选择。打开歌词或在歌词页切歌时，若本地未匹配，会将当前歌名、艺人、专辑和时长发给 [LRCLIB](https://lrclib.net/docs)。不会上传音频或目录路径。
 - 本项目为独立开发的第三方遥控器，需自行安装和授权 Roon。[版本核对方法](docs/manual.md#检查-roon-版本)和[实际测试范围](docs/verification.md)可帮助判断兼容性。蓝牙直连仍处于实验阶段。
 
 ## 开发与验证

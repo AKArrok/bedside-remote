@@ -10,7 +10,7 @@ using System.Windows.Forms;
 
 [assembly: AssemblyTitle("Bedside Remote")]
 [assembly: AssemblyProduct("Bedside Remote")]
-[assembly: AssemblyVersion("0.11.5.0")]
+[assembly: AssemblyVersion("0.11.6.0")]
 
 internal static class Bedside {
     private const string Expected = "1.8 (build 795) stable";

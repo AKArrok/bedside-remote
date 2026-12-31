@@ -1,7 +1,7 @@
 """Match the playing track only. Never accept a file path from the remote."""
 import json
 import os
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 import re
 import sys
 import unicodedata
@@ -12,6 +12,71 @@ except ImportError:
     mutagen = None
 
 FORMATS = {'.mp3', '.m4a', '.mp4', '.flac', '.aac', '.ogg', '.opus', '.wav', '.aiff', '.ape', '.wv'}
+
+
+def storage_directory(env):
+    roots = []
+    if env.get('BEDSIDE_ROON_DIR'):
+        app = Path(env['BEDSIDE_ROON_DIR'])
+        roots.append(app.parent if app.name.lower() == 'application' else app)
+    if env.get('LOCALAPPDATA'):
+        roots.append(Path(env['LOCALAPPDATA']) / 'Roon')
+    for root in roots:
+        storage = root / 'Database' / 'Registry' / 'Storage'
+        if root.is_absolute() and storage.is_dir():
+            return storage
+    return None
+
+
+def attached_folder(record):
+    # Roon 1.8 build 795 stores the mount and the volume-relative path separately.
+    if not isinstance(record, dict) or record.get('disabled') or record.get('version') != 2:
+        return None
+    location = record.get('location')
+    if not isinstance(location, dict) or location.get('isdir') is not True:
+        return None
+    drive = location.get('drive')
+    if not isinstance(drive, dict) or drive.get('type') != 'Attached':
+        return None
+    volume, path = drive.get('volume'), location.get('path')
+    if not isinstance(volume, dict) or not isinstance(path, str):
+        return None
+    mount = re.fullmatch(r'mounted:([A-Za-z]:)[\\/]', str(volume.get('id')))
+    relative = PureWindowsPath(path)
+    if (not mount or relative.drive or not relative.root or '..' in relative.parts
+            or ':' in path or '\0' in path or path.startswith(('\\\\', '//'))):
+        return None
+    return PureWindowsPath(mount[1] + '\\') / relative
+
+
+def music_directories(env):
+    storage = storage_directory(env)
+    if storage is None:
+        # Legacy source installations may have an explicit directory but no local registry.
+        folder = Path(env.get('BEDSIDE_MUSIC_DIR', ''))
+        if folder.is_absolute() and folder.is_dir():
+            yield folder
+        return
+    seen = set()
+    for entry in sorted(storage.glob('loc_*')):
+        try:
+            if entry.is_symlink() or entry.stat().st_size > 65536:
+                continue
+            folder = attached_folder(json.loads(entry.read_bytes()))
+            if folder and folder not in seen and Path(folder).is_dir():
+                seen.add(folder)
+                yield Path(folder)
+        except (OSError, ValueError):
+            continue
+
+
+def local_lyrics(info):
+    if info.get('title') and info.get('artist'):
+        for root in music_directories(os.environ):
+            found = lookup(root, info)
+            if found:
+                return found
+    return {}
 
 
 def normal(value):
@@ -99,6 +164,5 @@ def lookup(root, info):
 
 
 if __name__ == '__main__':
-    result = lookup(Path(os.environ.get('BEDSIDE_MUSIC_DIR', r'E:\MUSIC')),
-                    json.loads(sys.stdin.buffer.read().decode('utf-8')))
+    result = local_lyrics(json.loads(sys.stdin.buffer.read().decode('utf-8')))
     sys.stdout.buffer.write(json.dumps(result, ensure_ascii=False).encode('utf-8'))

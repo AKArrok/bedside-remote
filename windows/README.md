@@ -2,7 +2,7 @@
 
 > **适用版本**　Windows 本机的 **Roon 1.8（Build 795，Stable）**。下载或配对前，在 Roon「设置 → 关于」中核对 Core 的构建号。其他版本兼容性未确认。[查看判断方法](../docs/manual.md#检查-roon-版本)
 
-[下载 EXE](https://github.com/AKArrok/bedside-remote/releases/download/v0.11.5/Bedside-Windows-x64-0.11.5.exe) · [使用和迁移](../docs/manual.md) · [内置组件与许可](THIRD-PARTY.md)
+[下载 EXE](https://github.com/AKArrok/bedside-remote/releases/download/v0.11.6/Bedside-Windows-x64-0.11.6.exe) · [使用和迁移](../docs/manual.md) · [内置组件与许可](THIRD-PARTY.md)
 
 Windows 10/11 x64 上双击 EXE 即可。Roon 由用户自行安装并授权。单文件版使用系统自带的 .NET Framework 和 Windows PowerShell，不修改系统 PATH，不注册开机自启。
 
@@ -44,7 +44,7 @@ New-Item -ItemType Directory -Force -Path $packages | Out-Null
 curl.exe -fL https://nodejs.org/dist/v22.24.0/node-v22.24.0-win-x64.zip -o "$packages/node-v22.24.0-win-x64.zip"
 python -m pip download --only-binary=:all: --no-deps --dest $packages mutagen==1.48.1
 python windows/build.py --python $runtime --packages $packages
-$exe = (Get-Item windows/build/Bedside-Windows-x64-0.11.5.exe).FullName
+$exe = (Get-Item windows/build/Bedside-Windows-x64-0.11.6.exe).FullName
 (Start-Process -FilePath $exe -ArgumentList '--check' -Wait -PassThru).ExitCode
 Get-FileHash $exe -Algorithm SHA256
 ```

@@ -335,7 +335,7 @@ final class Panels {
     }
     void command(String action,Object value,String track){
         String payload=data("id",zone,"action",action,"value",value,"track",track).toString();
-        run(b->b.command(payload),r->{close();a.remote.reload();toast("已提交");});
+        run(b->b.command(payload),r->{close();a.remote.reload();});
     }
     void devices(){
         panel("播放设备");
@@ -373,7 +373,7 @@ final class Panels {
             String payload=data("id",zone,"action","sleep","value",total).toString();
             run(b->b.command(payload),r->{
                 a.getPreferences(0).edit().putInt("sleepMinutes",total).apply();
-                close();a.remote.reload();toast("已设置 "+total+" 分钟后暂停");
+                close();a.remote.reload();
             });
         };
         h.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_NEXT);
@@ -501,7 +501,7 @@ final class Panels {
             radio.setOnClickListener(v->{
                 boolean old=current().optBoolean("radio");radio.setChecked(old);
                 String payload=data("id",id,"action","radio","value",!old).toString();
-                Panels.this.run(b->b.command(payload),r->{a.remote.reload();toast(old?"已关闭续播":"已开启续播");});
+                Panels.this.run(b->b.command(payload),r->a.remote.reload());
             });
             body.addView(radio,new LinearLayout.LayoutParams(-1,a.dp(48)));
             filter=field("在队列中搜索",false);
@@ -582,7 +582,7 @@ final class Panels {
     private void changeCollection(JSONObject data,boolean reopen){
         run(b->b.collection(data.toString()),r->{
             a.remote.reload();
-            if(reopen)openCollection();else toast(data.optBoolean("value")?"已收藏到电脑":"已取消收藏");
+            if(reopen)openCollection();
         });
     }
     void openCollection(){
@@ -672,7 +672,7 @@ final class Panels {
         });
     }
     private void showLibrary(JSONObject page){
-            if(page.has("added")){previewKey="";close();toast("next".equals(page.optString("added"))?"已安排下一首":"已加到队尾");return;}
+            if(page.has("added")){previewKey="";close();a.remote.reload();return;}
             boolean root=!page.optBoolean("back")&&!page.optBoolean("actions");
             boolean indexed=root&&!category.equals("search");
             boolean continuous=indexed||page.optBoolean("more")||root;

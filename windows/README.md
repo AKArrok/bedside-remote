@@ -1,5 +1,7 @@
 # Windows 单文件版
 
+> **适用版本**　Windows 本机的 **Roon 1.8（Build 795，Stable）**。下载或配对前，在 Roon「设置 → 关于」中核对 Core 的构建号。其他版本兼容性未确认。[查看判断方法](../docs/manual.md#检查-roon-版本)
+
 [下载 EXE](https://github.com/AKArrok/bedside-remote/releases/download/v0.11.2/Bedside-Windows-x64-0.11.2.exe) · [使用和迁移](../docs/manual.md) · [内置组件与许可](THIRD-PARTY.md)
 
 Windows 10/11 x64 上双击 EXE 即可。Roon 由用户自行安装并授权。单文件版使用系统自带的 .NET Framework 和 Windows PowerShell，不修改系统 PATH，不注册开机自启。

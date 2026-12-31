@@ -2,6 +2,13 @@
 
 **躺着听歌，用手机控制电脑上的 Roon。** 在安卓锁屏上切歌，在床头翻专辑，或让播放在这首结束时暂停。电脑仍通过原来的 DAC、耳放或扬声器播放，手机只负责遥控。
 
+> [!IMPORTANT]
+> **下载前先核对 Roon 版本**
+>
+> Bedside 专为 Windows 本机的 **Roon 1.8（Build 795，Stable）** 开发。打开电脑上的 Roon，进入 **设置 → 关于（Settings → About）**，核对 **Roon Core** 一栏的版本和构建号。
+>
+> 看到 `1.8 (build 795) stable` 即与实测版本一致。其他 1.8 构建、Roon 2.x 和运行在另一台设备上的 Core 均未验证。[查看版本对照表](docs/manual.md#检查-roon-版本)
+
 [下载 Windows x64 单文件 EXE](https://github.com/AKArrok/bedside-remote/releases/download/v0.11.2/Bedside-Windows-x64-0.11.2.exe) · [下载 Android APK](https://github.com/AKArrok/bedside-remote/releases/download/v0.11.2/Bedside-Android-0.11.1.apk) · [版本说明与校验值](https://github.com/AKArrok/bedside-remote/releases/tag/v0.11.2) · [使用手册](docs/manual.md)
 
 <p align="center">
@@ -19,7 +26,7 @@
 | Android 8.0 及以上 | Windows EXE 和 Android APK | 锁屏遥控、记住电脑、封面手势 |
 | 手机浏览器 | 只下载 Windows EXE | 扫码打开，无需安装手机 App |
 
-**电脑只需已装好并能正常播放的 Roon。** Windows 10/11 x64 单文件版内置 Node.js、Python、Tk、二维码和本地歌词组件。首次打开会自动解压到当前用户的应用目录，以后复用。无需安装开发工具或修改 PATH。使用系统自带的 Windows PowerShell 和 .NET Framework。
+请先确认上述版本的 Roon 能在这台电脑上正常播放。 Windows 10/11 x64 单文件版内置 Node.js、Python、Tk、二维码和本地歌词组件。首次打开会自动解压到当前用户的应用目录，以后复用。无需安装开发工具或修改 PATH。使用系统自带的 Windows PowerShell 和 .NET Framework。
 
 ## 第一次连接
 
@@ -49,7 +56,7 @@
 - 局域网使用明文 HTTP。仅在可信专用网络中使用，不要将端口映射到公网或分享配对码、二维码和会话链接。一键启动时临时放行仅限选中的专用网卡、电脑地址和指定手机地址的 TCP 17895，关闭窗口会撤销本次规则。
 - Roon 授权、设备公钥、收藏和网络设置留在电脑。安卓私钥保存在 Android Keystore 中。请勿上传 `.local`、私人曲库或带有真实连接信息的截图。
 - 本地歌词默认从 `E:\MUSIC` 读取，可设置 `BEDSIDE_MUSIC_DIR`。EXE 已包含本地标签读取支持。打开歌词或在歌词页切歌时，若本地未匹配，会将当前歌名、艺人、专辑和时长发给 [LRCLIB](https://lrclib.net/docs)。不会上传音频。
-- 本项目为独立开发的第三方遥控器，需自行安装和授权 Roon。已在 Windows 上的 Roon 1.8 build 795 验证主要功能，其他版本尚未全面验证。蓝牙直连仍处于实验阶段。
+- 本项目为独立开发的第三方遥控器，需自行安装和授权 Roon。[版本核对方法](docs/manual.md#检查-roon-版本)和[实际测试范围](docs/verification.md)可帮助判断兼容性。蓝牙直连仍处于实验阶段。
 
 ## 开发与验证
 

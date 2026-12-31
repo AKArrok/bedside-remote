@@ -2,6 +2,8 @@
 
 [知识库首页](README.md) · [验收记录](verification.md)
 
+当前适配 Windows 本机的 **Roon 1.8（Build 795，Stable）**。[先核对 Core 版本和所在设备](manual.md#检查-roon-版本)。
+
 Android 和手机浏览器通过局域网 HTTP 联系电脑上的 Node 服务。Node 在本机通过 WebSocket 与 Roon Core 的 Registry 和 Transport 服务通讯。封面通过本机 Image 接口按需读取。手机不参与音频解码或输出。
 
 | 模块 | 责任和关键约束 |

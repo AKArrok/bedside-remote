@@ -2,6 +2,8 @@
 
 [知识库首页](README.md) · [自动测试](../roon.test.mjs)
 
+本项目的 Roon 联调环境为 Windows 本机的 **Roon 1.8（Build 795，Stable）**。下文的 v0.11.x 均指 Bedside 的发布版本。具体测试环境与覆盖项按版本列出。[核对 Roon 版本](manual.md#检查-roon-版本)
+
 ## v0.11.2 Windows 单文件版
 
 - 在 Windows x64 上把测试进程 PATH 限制到系统目录，内置运行时首次解压与离线自检通过。第二次启动使用同一缓存，重复双击只保留一个配对窗口，关闭后正常退出。

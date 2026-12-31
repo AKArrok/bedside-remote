@@ -4,6 +4,7 @@
 
 | 我想了解 | 阅读 |
 | --- | --- |
+| 我的 Roon 版本是否匹配 | [Windows 本机 Roon 1.8（Build 795，Stable）](manual.md#检查-roon-版本) |
 | 第一次配对、常用操作和重连 | [使用与排障](guide.md) |
 | 蓝牙、网页、歌词、定时和本地数据 | [完整手册](manual.md) |
 | 播放控制链路、传输协议和兼容性 | [架构与接口](architecture.md) |

@@ -2,6 +2,19 @@
 
 [项目首页](../README.md) · [常见问题](guide.md)
 
+## 检查 Roon 版本
+
+Bedside 的适配目标是 Windows 本机运行的 **Roon 1.8（Build 795，Stable）**。请先在电脑 Roon 中打开 **设置 → 关于（Settings → About）**。如果页面列出多台设备，请找到管理曲库和播放区的 **Roon Core**，核对它所在的电脑、版本号和 Build。可参考 [Roon 社区的版本查看说明](https://community.roonlabs.com/t/how-do-i-update-the-roon-software-answered-settings-about/165280)。
+
+| 看到的版本或配置 | 如何判断 |
+| --- | --- |
+| 本机 Core 显示 `1.8 (build 795) stable` | 与项目实测环境一致，可以按下文连接。 |
+| 只看到 `1.8` 或 `1.8 Legacy` | 信息不足，请继续核对构建号和发布通道。 |
+| 构建号不是 795、其他发布通道或 Roon 2.x | 尚未验证。无法保证连接、授权、浏览曲库或播放控制可用。 |
+| Core 在 NAS、另一台电脑或其他设备 | 超出当前适配范围。Bedside 通过本机日志和回环地址连接 Core。 |
+
+**容易看错的地方**　Windows 文件属性中的版本可能与 Roon 界面不同。`0.11.2` 和 `0.11.1` 分别是 Bedside 电脑端和安卓端的发布版本，判断兼容性请看 Roon Core 的版本。具体功能的测试情况见[验证记录](verification.md)。
+
 ## 环境
 
 **推荐使用 [Windows 单文件版](https://github.com/AKArrok/bedside-remote/releases/download/v0.11.2/Bedside-Windows-x64-0.11.2.exe)**。适用于 Windows 10/11 x64。预先安装并在本机运行 Roon。Node.js、Python、Tk、二维码和本地歌词组件已内置。手机和电脑需在同一可信局域网内互访。首次运行会在当前账户下解压约 111 MiB 文件，此后不会重复安装依赖。

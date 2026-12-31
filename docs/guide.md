@@ -2,6 +2,8 @@
 
 [知识库首页](README.md) · [启动说明](../README.md)
 
+> **适用版本**　Windows 本机的 **Roon 1.8（Build 795，Stable）**。下载或配对前，在 Roon「设置 → 关于」中核对 Core 的构建号。其他版本兼容性未确认。[查看判断方法](manual.md#检查-roon-版本)
+
 ## 手机连接
 
 双击 Windows EXE（源码版为 `Start.cmd`），确认 Windows 的临时放行提示。首次设置选与手机互通的专用网络，填写手机的 Wi-Fi IPv4 地址。以后会记住此网络。电脑可以接网线，手机连同一路由器下的 Wi-Fi。手机地址变化时用「连接设置 → 更换手机地址」。首次连接要在 Roon 设置的扩展页启用 Bedside Remote。

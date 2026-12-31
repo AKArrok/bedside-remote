@@ -147,6 +147,20 @@ test('a stale queue entry cannot start playback',async()=>{
   await result;
 });
 
+test('1.8 queue timeout is only confirmed by matching the playing head, no replay',async()=>{
+  for(const [state,head,ok] of [['playing',42,true],['paused',42,false],['playing',7,false]]){
+    const {remote,zone}=zoneFixture();
+    remote.version='1.8 (build 795) stable';
+    let reads=0,writes=0;
+    remote.queue=async()=>++reads===1?[{id:7},{id:42}]:[{id:head}];
+    remote.refresh=async()=>{zone.state=state};
+    remote.request=async()=>{writes++;throw Error('timeout')};
+    const action=remote.control('z','playFrom',42);
+    if(ok)await action;else await assert.rejects(action);
+    assert.equal(writes,1);
+  }
+});
+
 test('sleep timer pauses once on the PC, and never bypasses pause availability',async()=>{
   const {remote,zone}=zoneFixture();
   const timers=new SleepTimers(),calls=[];

@@ -1,90 +1,255 @@
 """Windows pairing panel. The QR and session link stay on this PC."""
+import ctypes
 import json
 import queue
 import subprocess
 import sys
 import threading
 import tkinter as tk
+from tkinter import ttk, messagebox
+from panel import PairingPanel, BG, UI, TEXT, SUBTLE, ACCENT, WARN, GREEN
 from pathlib import Path
+import launcher
 
+radio = sys.argv[1:] == ['127.0.0.1', '--bluetooth']
+auto = sys.argv[1:] == ['--auto']
+if auto:
+    kernel = ctypes.windll.kernel32
+    kernel.CreateMutexW.restype = ctypes.c_void_p
+    mutex = kernel.CreateMutexW(None, False, 'Local\\BedsideAutoPanel')
+    if mutex and kernel.GetLastError() == 183:
+        user = ctypes.windll.user32
+        user.FindWindowW.restype = ctypes.c_void_p
+        hwnd = user.FindWindowW('TkTopLevel', 'Bedside · 手机遥控')
+        if hwnd:
+            user.ShowWindow(ctypes.c_void_p(hwnd), 9)
+            user.SetForegroundWindow(ctypes.c_void_p(hwnd))
+        sys.exit()
+ctypes.windll.user32.SetProcessDPIAware()
 root = tk.Tk()
-root.title('Bedside Remote')
-root.configure(bg='#101512')
+root.title('Bedside · 手机遥控' if auto else 'Bedside Remote')
+root.configure(bg=BG)
 root.resizable(False, False)
-root.attributes('-topmost', True)
-root.after(4500, lambda: root.attributes('-topmost', False))
+try:
+    dark = ctypes.c_int(1)
+    hwnd = ctypes.windll.user32.GetParent(root.winfo_id())
+    ctypes.windll.dwmapi.DwmSetWindowAttribute(hwnd, 20, ctypes.byref(dark), ctypes.sizeof(dark))
+except OSError:
+    pass
 
-def label(text, size, color='#f4edda', font='Microsoft YaHei UI'):
-    item = tk.Label(root, text=text, font=(font,size), bg='#101512', fg=color)
-    item.pack(pady=5)
-    return item
-
-label('Bedside', 23, '#efc08b', 'Georgia')
-label('安卓手机扫码，或在浏览器输入下方网址', 12)
-canvas = tk.Canvas(root, width=330, height=330, bg='white', highlightthickness=0)
-canvas.pack(padx=34,pady=10)
-address = label('', 10, '#b1bbb1')
-pin = label('', 15, '#efc08b')
-status = label('正在连接 Roon…', 12)
-phone = label('等待手机扫码 · 请勿分享二维码', 10, '#efc08b')
 events = queue.Queue()
-proc = None
+proc = current = None
+connected = online = False
+style = ttk.Style(root)
+style.theme_use('clam')
+style.configure('TCombobox',fieldbackground='#292627',background='#292627',foreground=TEXT,
+                bordercolor='#383332',lightcolor='#292627',darkcolor='#292627',arrowcolor=ACCENT)
+style.map('TCombobox',fieldbackground=[('readonly','#292627')],foreground=[('readonly',TEXT)],
+          selectbackground=[('readonly','#292627')],selectforeground=[('readonly',TEXT)])
+root.option_add('*TCombobox*Listbox.background','#292627')
+root.option_add('*TCombobox*Listbox.foreground',TEXT)
+
+def button(parent,text,command,primary=False):
+    btn = tk.Button(parent,text=text,command=command,relief='flat',bd=0,
+                    bg=ACCENT if primary else '#292627',fg=BG if primary else TEXT,
+                    activebackground='#dba679',activeforeground=BG,cursor='hand2',
+                    font=(UI,10),padx=18,pady=7)
+    btn.pack(pady=5,fill='x')
+    return btn
+
+def clear_options():
+    for widget in options.winfo_children():
+        widget.destroy()
+
+def screen(title, detail='', color=SUBTLE):
+    panel.pack_forget()
+    clear_options()
+    intro.configure(text=title)
+    status.configure(text=detail,fg=color)
+    form.pack(padx=p(28),pady=p(26),fill='both')
+
+def setup(manual=False):
+    global proc, events, connected, online, current
+    if proc is not None and proc.poll() is None:
+        proc.terminate()
+        proc.wait()
+    proc = current = None
+    connected = online = False
+    events = queue.Queue()
+    screen('Bedside','正在检查网络…')
+    def detect(target):
+        try:
+            target.put(('setup', launcher.inspect(), manual))
+        except RuntimeError as exc:
+            target.put(('error', str(exc)))
+        except (ValueError, OSError, subprocess.SubprocessError):
+            target.put(('error', '无法读取网络，请检查 Windows PowerShell 和 Node.js'))
+    threading.Thread(target=detect,args=(events,),daemon=True).start()
+
+def problem(reason):
+    screen('启动未完成',reason,WARN)
+    if auto:
+        button(options,'重新检测',setup,True)
+
+def configure(info, manual):
+    cards = info['networks']
+    if not cards:
+        problem('未找到专用网络，请接入可信网络。')
+        return
+    pair = launcher.saved_pair(cards)
+    if pair and not manual:
+        connect(*pair, info['roon'])
+        return
+    screen('连接设置','请输入手机 Wi-Fi 的 IPv4 地址')
+    select = ttk.Combobox(options,state='readonly',font=(UI,10),
+                          values=[f"{c['name']}  ·  {c['address']}" for c in cards])
+    select.current(cards.index(pair[0]) if pair else 0)
+    select.pack(fill='x',pady=5,ipady=4)
+    entry = tk.Entry(options,font=('Segoe UI',13),bg='#292627',fg=TEXT,insertbackground=ACCENT,
+                     relief='flat',highlightthickness=1,highlightbackground='#383332',highlightcolor=ACCENT)
+    if pair:
+        entry.insert(0,pair[1])
+        entry.selection_range(0,'end')
+    entry.pack(fill='x',pady=6,ipady=6)
+    entry.focus_set()
+    def save():
+        card, ip = cards[select.current()], entry.get().strip()
+        if not launcher.accepts(card,ip):
+            status.configure(text='请填写同网段的手机地址',fg=WARN)
+            return
+        try:
+            launcher.remember(card,ip)
+        except OSError:
+            problem('请解压到可写的文件夹后重试')
+            return
+        connect(card,ip,info['roon'])
+    entry.bind('<Return>',lambda event: save())
+    button(options,'保存并启动',save,True)
+    tk.Label(options,text='明文 HTTP · 仅限可信网络',font=(UI,9),fg=SUBTLE,bg=BG).pack(pady=6)
+
+def connect(card,ip,running):
+    global current
+    current = (card,ip)
+    screen('Bedside','正在连接 Roon…')
+    if not running:
+        try:
+            launcher.start_roon()
+        except OSError:
+            status.configure(text='请打开电脑上的 Roon')
+    try:
+        start_service([card['address'],'--managed',ip])
+    except OSError:
+        problem('无法启动 Node.js，请检查安装')
+
+def request_access():
+    panel.message('请确认 Windows 临时放行')
+    panel.settings.configure(text='连接设置',command=settings)
+    threading.Thread(target=launcher.permit,args=(proc.pid,*current,events),daemon=True).start()
+
+def show_panel():
+    form.pack_forget()
+    panel.pack()
+
+def settings():
+    if not current:
+        return
+    card, ip = current
+    screen('连接设置',f"{card['name']}  ·  {card['address']}\n手机  ·  {ip}")
+    def edit():
+        if messagebox.askokcancel('更换手机地址','更改会断开遥控并取消睡眠定时。'):
+            setup(True)
+    button(options,'更换手机地址',edit)
+    button(options,'返回配对',show_panel,True)
+    tk.Label(options,text='仅限当前手机地址 · 退出后撤销放行',font=(UI,9),fg=SUBTLE,bg=BG).pack(pady=6)
 
 def shutdown():
     if proc is not None and proc.poll() is None:
         proc.terminate()
     root.destroy()
 
-def monitor():
-    for line in proc.stdout:
-        events.put(line.strip())
-    events.put('stopped')
+def monitor(child, target):
+    for line in child.stdout:
+        target.put(line.strip())
+    target.put('stopped')
+
+def start_service(args):
+    global proc
+    proc = subprocess.Popen(['node.exe','server.mjs',*args],
+        cwd=Path(__file__).resolve().parent, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+        stdin=subprocess.PIPE if auto else None,
+        text=True,encoding='utf8',creationflags=subprocess.CREATE_NO_WINDOW)
+    threading.Thread(target=monitor,args=(proc,events),daemon=True).start()
+
+def refresh_status():
+    if online:
+        panel.status('Roon · 手机已接入' if connected else 'Roon 在线',GREEN)
+    else:
+        panel.status('等待 Roon')
 
 def update():
+    global connected, online
     while not events.empty():
         line = events.get()
-        if line.startswith('PANEL '):
-            data = json.loads(line[6:])
-            matrix = data['matrix']
-            n = len(matrix)
-            step = min(9, max(3, (root.winfo_screenheight()-385)//(n+8)))
-            size = (n+8)*step
-            canvas.configure(width=size,height=size)
-            for y,row in enumerate(matrix):
-                for x,on in enumerate(row):
-                    if on:
-                        a,b = (x+4)*step,(y+4)*step
-                        canvas.create_rectangle(a,b,a+step,b+step,fill='black',outline='')
-            address.configure(text=data['base'])
-            pin.configure(text='配对码   '+data['pin'])
-        elif line.startswith('Ready.'):
-            status.configure(text='Roon 已连接  ·  播放区 '+line.split()[-1],fg='#a2d6ad')
-        elif line.startswith('Roon >') and 'Bedside Library' in line:
-            status.configure(text='曲库需在 Roon 设置 → 扩展启用 Bedside Library',fg='#efc08b')
-        elif line == 'Library ready':
-            status.configure(text='Roon 已连接  ·  曲库已启用',fg='#a2d6ad')
+        if isinstance(line,tuple):
+            if line[0]=='setup':
+                configure(*line[1:])
+            else:
+                problem(line[1])
+        elif line.startswith('PANEL '):
+            panel.display(json.loads(line[6:]), radio)
+            show_panel()
+            if radio:
+                from radio import serve
+                panel.message('正在启动蓝牙…')
+                threading.Thread(target=serve,args=(events,),daemon=True).start()
+            elif auto:
+                request_access()
+        elif auto and line in ('permitted','declined','failed','ended') and proc.poll() is None:
+            if line=='permitted':
+                panel.message()
+            else:
+                panel.message({'declined':'未确认临时放行','failed':'放行失败，请检查网络和权限',
+                               'ended':'网络已变更，请重新启动'}[line])
+                panel.settings.configure(text='重试放行',command=request_access)
+        elif line=='Bluetooth ready':
+            panel.message()
+        elif line.startswith('Bluetooth error'):
+            panel.message('请打开蓝牙并重启窗口')
+        elif line.startswith('Ready.') or line=='Library ready':
+            online = True
+            refresh_status()
         elif line.startswith('Roon >'):
-            status.configure(text='请在 Roon 设置 → 扩展中启用 Bedside')
+            panel.status('请启用曲库扩展' if 'Bedside Library' in line else '请启用遥控扩展')
         elif line.startswith('Waiting for'):
-            status.configure(text='正在等待电脑上的 Roon',fg='#efc08b')
-        elif line == 'Mobile connected':
-            root.title('Bedside Remote · 已连接手机')
-            phone.configure(text='手机已接入  ·  请保留此窗口',fg='#a2d6ad')
+            online = False
+            refresh_status()
+        elif line=='Mobile connected':
+            connected = True
+            refresh_status()
         elif line=='stopped':
-            canvas.delete('all')
-            status.configure(text='服务已停止，请检查端口或用 Start.cmd 启动')
-            phone.configure(text='')
-            return
+            problem('服务已停止，请检查端口 17895 是否被占用。')
     root.after(250,update)
 
-tk.Button(root,text='停止遥控并退出',command=shutdown,relief='flat',bg='#303b33',
-          fg='white',font=('Microsoft YaHei UI',11),padx=28,pady=6).pack(pady=14)
+panel = PairingPanel(root,shutdown,settings)
+if not auto:
+    panel.settings.master.pack_forget()
+p = panel.px
+form = tk.Frame(root,bg=BG)
+tk.Frame(form,width=p(310),height=1,bg=BG).pack()
+intro = tk.Label(form,fg=TEXT,bg=BG,font=(UI,-p(23),'bold'),anchor='w')
+intro.pack(fill='x')
+status = tk.Label(form,fg=SUBTLE,bg=BG,font=(UI,-p(14)),width=1,wraplength=p(306),
+                  anchor='w',justify='left')
+status.pack(fill='x',pady=p(10))
+options = tk.Frame(form,bg=BG)
+options.pack(fill='x')
 root.protocol('WM_DELETE_WINDOW',shutdown)
 try:
-    proc = subprocess.Popen(['node','server.mjs',sys.argv[1] if len(sys.argv)>1 else '1','--panel',*sys.argv[2:3]],
-        cwd=Path(__file__).resolve().parent, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-        text=True,encoding='utf8',creationflags=subprocess.CREATE_NO_WINDOW)
-    threading.Thread(target=monitor,daemon=True).start()
+    if auto:
+        setup()
+    else:
+        screen('Bedside','正在启动蓝牙…' if radio else '正在启动…')
+        start_service([sys.argv[1] if len(sys.argv)>1 else '1','--bluetooth' if radio else '--panel',*([] if radio else sys.argv[2:3])])
     root.after(200,update)
     root.mainloop()
 finally:

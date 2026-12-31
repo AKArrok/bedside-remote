@@ -78,6 +78,19 @@ test('includes current song and recognizes repeat-one across consecutive boundar
   assert.deepEqual(calls,[['z','pause']]);
 });
 
+test('1.8 may advance immediately when Play resumes inside the final crossfade',async()=>{
+  for(const [left,resume,expected] of [[4,true,1],[4,false,0],[14,true,0]]){
+    const {timers,zone,n,remote,calls}=fixture();
+    n.seek_position=n.length-left;
+    zone.state='paused';
+    timers.setTracks(zone,1,trackKey(zone),0);
+    if(resume)timers.resumed('z',1000);
+    zone.state='playing';n.one_line.line1='Other';n.seek_position=0;
+    await timers.check(remote,1300);
+    assert.equal(calls.length,expected);
+  }
+});
+
 test('cancel or replace a timer and reject stale tracks, invalid counts and live streams',()=>{
   const {timers,zone,n}=fixture();
   for(const count of [0,100,2.5,-1,'2',null])assert.throws(()=>timers.setTracks(zone,count,trackKey(zone)));

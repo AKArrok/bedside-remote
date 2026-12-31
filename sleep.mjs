@@ -36,6 +36,10 @@ export class SleepTimers {
     const entry=this.entries.get(zone.zone_id);
     return entry?.count&&entry.outputs===outputs(zone)?entry.count:0;
   }
+  resumed(id,now=Date.now()){
+    const e=this.entries.get(id);
+    if(e?.count&&!e.playing){e.at=now;e.playing=true;}
+  }
   cancelTracks(id){
     if(this.entries.get(id)?.count)this.entries.delete(id);
   }
@@ -55,7 +59,8 @@ export class SleepTimers {
     if(!canCount(zone))return 'cancel';
     const position=zone.now_playing.seek_position;
     const track=trackKey(zone);
-    const nearEnd=e.playing&&e.length-e.position<=gap/1000+2;
+    // 1.8 can change metadata several seconds before the stated end during crossfade.
+    const nearEnd=e.playing&&e.length-e.position<=gap/1000+5;
     const wrapped=position<e.position-1&&position<=gap/1000+2;
     if(track!==e.track||wrapped){
       if(!nearEnd||position>gap/1000+2)return 'cancel';

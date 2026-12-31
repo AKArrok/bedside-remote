@@ -31,8 +31,15 @@ final class Panels {
     private String pendingSearch;
     private Runnable refreshSheet;
     private QueueView queueView;
+    private LibraryList visible;
+    private final java.util.ArrayDeque<LibraryList.Position> history=new java.util.ArrayDeque<>();
+    private LibraryList.Position returning;
+    private ScrollView scrollArea;
+    private LyricsView lyrics;
     private void clearSheet(){
         refreshSheet=null;
+        if(visible!=null){visible.stop();visible=null;}
+        if(lyrics!=null){lyrics.stop();lyrics=null;}
         if(queueView!=null){queueView.stop();queueView=null;}
     }
 
@@ -69,13 +76,15 @@ final class Panels {
         LinearLayout tools=row(body);
         Button album=small(tools,"查找专辑",this::albumSearch);
         Button saved=small(tools,"我的音乐",this::openCollection);
+        if(a.remote.api>=7)line(body,"歌词","优先读取本机歌词，缺失时查询 LRCLIB",this::openLyrics);
         if(a.remote.api>=5)line(body,"信号路径","查看音频规格与处理步骤",this::openSignal);
         line(body,screen.large()?"退出床头大按键":"床头大按键","放大切歌区域，收起随机和循环",()->{screen.large(!screen.large());close();});
-        line(body,"断开遥控","电脑继续播放",()->{close();a.remote.disconnect("已断开遥控");}).setTextColor(0xffffab9f);
+        if(!a.remote.savedHost().isEmpty())line(body,"忘记电脑","移除此手机的配对并断开遥控",()->a.confirmForget());
+        line(body,"断开遥控","电脑继续播放，再次打开可手动重连",()->{close();a.remote.disconnect("已断开遥控");}).setTextColor(0xffffab9f);
         refreshSheet=()->{
             JSONObject z=current();
             mini.setImageBitmap(a.remote.artwork()==null?a.mural():a.remote.artwork());
-            status.setText("已连接   ·   Roon "+a.remote.version+"   ·   "+state(z));
+            status.setText((a.remote.connection().pipe==null?"局域网":"蓝牙")+"   ·   Roon "+a.remote.version+"   ·   "+state(z));
             track.setText(z.optString("title").isEmpty()?"暂无曲目":z.optString("title"));
             artist.setText(join(z.optString("artist"),z.optString("album")));
             output.setText(z.optString("name")+"   →   "+outputs(z));
@@ -119,7 +128,7 @@ final class Panels {
         if(z==null){previewKey="";return;}
         previewNext(z);
         Bitmap art=a.remote.artwork();
-        if(art!=displayed){displayed=art;screen.artwork(art);}
+        if(!a.remote.loadingCover()&&art!=displayed){displayed=art;screen.artwork(art);}
         if(pendingSearch!=null&&"ready".equals(a.remote.libraryStatus)&&!busy&&dialog!=null){
             String query=pendingSearch;pendingSearch=null;startSearch(query);
         }
@@ -175,37 +184,14 @@ final class Panels {
     }
     void hide(){close();previewKey="";previewEpoch++;screen.update(null);}
     void destroy(){clearSheet();io.shutdownNow();images.shutdownNow();thumbs.shutdownNow();}
-    private LinearLayout albumRow(String title,String rev,int index,boolean available){
-        LinearLayout row=row(body);row.setGravity(Gravity.CENTER_VERTICAL);
-        final int page=generation;
-        final Bridge source=a.remote.connection();
-        Runnable load=()->{
-            if(generation!=page||source==null||thumbs.isShutdown())return;
-            thumbs.execute(()->{
-                if(generation!=page)return;
-                try{
-                    byte[] bytes=source.thumbnail(rev,index);
-                    BitmapFactory.Options bounds=new BitmapFactory.Options();bounds.inJustDecodeBounds=true;
-                    BitmapFactory.decodeByteArray(bytes,0,bytes.length,bounds);
-                    if(bounds.outWidth>512||bounds.outHeight>512||bounds.outWidth<1||bounds.outHeight<1)return;
-                    Bitmap bitmap=BitmapFactory.decodeByteArray(bytes,0,bytes.length);
-                    a.runOnUiThread(()->{
-                        if(page==generation&&bitmap!=null)((ImageView)row.getChildAt(0)).setImageBitmap(bitmap);
-                    });
-                }catch(Exception ignored){}
-            });
-        };
-        Sleeve tile=new Sleeve(a,7,title,available?load:null);
-        LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(a.dp(52),a.dp(52));lp.rightMargin=a.dp(14);
-        row.addView(tile,lp);row.setMinimumHeight(a.dp(70));return row;
-    }
     void toast(String text){Toast.makeText(a,text,Toast.LENGTH_SHORT).show();}
     private void close(){
         clearSheet();generation++;pendingSearch=null;busy=false;
         if(dialog!=null)dialog.dismiss();
         dialog=null;
     }
-    private void panel(String title){
+    private void panel(String title){panel(title,false);}
+    private void panel(String title,boolean fixed){
         close();
         android.app.Dialog opened=new android.app.Dialog(a,android.R.style.Theme_Material_Dialog_NoActionBar);
         dialog=opened;
@@ -228,8 +214,14 @@ final class Panels {
         heading.setLayoutParams(new LinearLayout.LayoutParams(0,-2,1));
         Icon done=new Icon(a,"close","关闭",22,this::close);
         done.setBackground(a.press(0x13ffffff,25));head.addView(done,a.dp(46),a.dp(46));
-        ScrollView scroll=new ScrollView(a);scroll.setVerticalScrollBarEnabled(false);
-        body=a.column(null);scroll.addView(body);sheet.addView(scroll,new LinearLayout.LayoutParams(-1,-2));
+        body=a.column(null);
+        scrollArea=null;
+        if(fixed){
+            sheet.addView(body,new LinearLayout.LayoutParams(-1,-1));
+        }else{
+            scrollArea=new ScrollView(a);scrollArea.setVerticalScrollBarEnabled(false);
+            scrollArea.addView(body);sheet.addView(scrollArea,new LinearLayout.LayoutParams(-1,-2));
+        }
         View.OnTouchListener dismissDrag=new View.OnTouchListener(){
             float start;
             public boolean onTouch(View v,MotionEvent event){
@@ -243,7 +235,7 @@ final class Panels {
                 }
             }
         };
-        head.setOnTouchListener(dismissDrag);sheet.setOnTouchListener(dismissDrag);
+        head.setOnTouchListener(dismissDrag);handle.setOnTouchListener(dismissDrag);
         opened.setContentView(sheet);
         Window win=opened.getWindow();
         win.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(Color.TRANSPARENT));
@@ -661,20 +653,36 @@ final class Panels {
         });
     }
     private void startSearch(String query){
+        if(a.remote==null)return;
+        if(a.remote.api<7){toast("连续曲库需要电脑端 0.11 或更高版本");return;}
         if(query.length()>100)query=query.substring(0,100);
         browse(data("op","start","category",query.isEmpty()?"albums":"search","query",query));
     }
     private void browse(JSONObject input){
-        try{input.put("id",zone);}catch(JSONException ex){return;}
+        try{input.put("id",zone).put("continuous",true);}catch(JSONException ex){return;}
+        String op=input.optString("op");
+        LibraryList.Position position=visible!=null?visible.position():new LibraryList.Position(-1,scrollArea==null?0:scrollArea.getScrollY());
         run(b->b.library(input.toString()),page->{
-            if("start".equals(input.optString("op"))){category=input.optString("category");lastSearch=input.optString("query");}
+            returning=null;
+            if("start".equals(op)){
+                category=input.optString("category");lastSearch=input.optString("query");history.clear();
+            }else if("open".equals(op))history.push(position);
+            else if("back".equals(op)&&!history.isEmpty())returning=history.pop();
             showLibrary(page);
         });
     }
     private void showLibrary(JSONObject page){
             if(page.has("added")){previewKey="";close();toast("next".equals(page.optString("added"))?"已安排下一首":"已加到队尾");return;}
-            panel(page.optBoolean("back")?page.optString("title","音乐资料库"):"音乐资料库");
+            boolean root=!page.optBoolean("back")&&!page.optBoolean("actions");
+            boolean indexed=root&&!category.equals("search");
+            boolean continuous=indexed||page.optBoolean("more")||root;
+            panel(page.optBoolean("back")?page.optString("title","音乐资料库"):"音乐资料库",continuous);
             String rev=page.optString("revision");
+            if(page.optBoolean("back"))dialog.setOnKeyListener((d,k,e)->{
+                if(k!=KeyEvent.KEYCODE_BACK)return false;
+                if(e.getAction()==KeyEvent.ACTION_UP)browse(data("op","back","revision",rev));
+                return true;
+            });
             if(!page.optBoolean("actions")&&!page.optBoolean("back")){
                 EditText search=inlineField("歌曲、艺人、专辑",false);
                 search.setText(lastSearch);
@@ -702,6 +710,19 @@ final class Panels {
                 String name=page.optString("title");
                 small(body,"查找同名版本",()->startSearch(name));
             }
+            if(continuous){
+                visible=new LibraryList(a,indexed&&category.equals("albums"),indexed,rev,thumbs,item->{
+                    String action=item.optString("action");
+                    if("open".equals(action))browse(data("op","open","revision",rev,"index",item.optInt("index")));
+                });
+                body.addView(visible,new LinearLayout.LayoutParams(-1,0,1));
+                visible.restore(returning);visible.append(page);
+                if(page.optBoolean("more"))more(visible,rev,page.optInt("next"));
+                return;
+            }
+            if(returning!=null&&scrollArea!=null){
+                ScrollView target=scrollArea;int y=returning.y;target.post(()->target.scrollTo(0,y));
+            }
             String key=page.optString("art");
             if(!key.isEmpty()){
                 ImageView img=new ImageView(a);img.setVisibility(View.GONE);
@@ -717,18 +738,40 @@ final class Panels {
                 String action=item.optString("action");
                 int index=item.optInt("index");
                 if("open".equals(action)){
-                    boolean albumRoot=!page.optBoolean("back")&&category.equals("albums");
-                    LinearLayout parent=albumRoot?albumRow(item.optString("title"),rev,index,item.optBoolean("thumbnail")):body;
-                    Button open=line(parent,item.optString("title"),item.optString("subtitle"),
+                    line(body,item.optString("title"),item.optString("subtitle"),
                         ()->browse(data("op","open","revision",rev,"index",index)));
-                    if(albumRoot)parent.setOnClickListener(v->open.performClick());
                 }else if("next".equals(action)||"end".equals(action)){
                     small(body,"next".equals(action)?"下一首播放":"加到队尾",
                         ()->browse(data("op","enqueue","revision",rev,"index",index,"position",action)));
                 }
             }
-            LinearLayout pages=row(body);
-            if(page.optInt("offset")>0)small(pages,"上一页",()->browse(data("op","previous","revision",rev)));
-            if(page.optBoolean("more"))small(pages,"下一页",()->browse(data("op","forward","revision",rev)));
+    }
+    private void more(LibraryList target,String revision,int cursor){
+        final int epoch=generation;
+        final Bridge client=a.remote.connection();
+        final String request=data("id",zone,"op","more","revision",revision,"offset",cursor).toString();
+        io.execute(()->{
+            if(epoch!=generation)return;
+            try{
+                JSONObject next=new JSONObject(client.library(request));
+                if(!revision.equals(next.optString("revision"))||next.optInt("next")<=cursor)throw new JSONException("cursor");
+                a.runOnUiThread(()->{
+                    if(epoch!=generation||visible!=target||a.remote==null)return;
+                    target.append(next);
+                    if(next.optBoolean("more"))more(target,revision,next.optInt("next"));
+                });
+            }catch(Exception ex){
+                a.runOnUiThread(()->{
+                    if(epoch==generation&&visible==target)target.retry(()->more(target,revision,cursor));
+                });
+            }
+        });
+    }
+    void openLyrics(){
+        if(a.remote==null||!a.remote.fresh())return;
+        if(a.remote.api<7){toast("歌词需要电脑端 0.11 或更高版本");return;}
+        panel("歌词",true);
+        lyrics=new LyricsView(a,body,this);
+        refreshSheet=lyrics::refresh;lyrics.refresh();
     }
 }

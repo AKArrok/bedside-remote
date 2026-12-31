@@ -18,7 +18,10 @@ public final class MainActivity extends Activity {
     private ScrollView scroll;
 
     private TextView status;
-    private Button connect,link;
+    private Button connect,link,reconnect,bluetooth;
+    private CheckBox remember;
+    private String radioHost;
+    private boolean checkedAuto;
     private EditText ip,pin;
     private String signature="";
     private final ServiceConnection connection=new ServiceConnection(){
@@ -26,6 +29,10 @@ public final class MainActivity extends Activity {
             remote=((RemoteService.LocalBinder)service).service();
             remote.listener=MainActivity.this::refresh;
             refresh();
+            if(!checkedAuto){
+                checkedAuto=true;
+                if(!remote.running()&&remote.automatic())resumeSaved();
+            }
         }
         public void onServiceDisconnected(ComponentName name){
             panels.hide();remote=null;connect.setEnabled(false);link.setEnabled(false);player.setVisibility(View.GONE);entry.setVisibility(View.VISIBLE);form.setVisibility(View.VISIBLE);choices.removeAllViews();signature="";
@@ -124,7 +131,7 @@ public final class MainActivity extends Activity {
         banner.setMargins(0,dp(22),0,dp(20));entry.addView(hero,banner);
         status=label(entry,"连接电脑",30,WHITE);
         form=column(entry);
-        label(form,"连接同一私人网络，输入电脑端显示的地址和配对码。",15,MUTED);
+        label(form,"输入电脑端的配对码。可用同一私人网络，或在下方选择蓝牙直连。",15,MUTED);
         ip=input("电脑 IPv4 地址",InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_VARIATION_URI);
         ip.setText(getPreferences(0).getString("host",""));
         ip.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_NEXT);
@@ -132,9 +139,16 @@ public final class MainActivity extends Activity {
         pin.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(6)});
         pin.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_DONE);
         pin.setOnEditorActionListener((v,id,e)->{if(connect.isEnabled())connect();return true;});
+        remember=new CheckBox(this);remember.setText("记住这台电脑，下次自动连接");
+        remember.setTextColor(MUTED);remember.setTextSize(15);remember.setChecked(true);form.addView(remember,-1,dp(48));
+        reconnect=button(form,"重新连接上次的电脑",true,v->resumeSaved());
+        reconnect.setVisibility(View.GONE);
         connect=button(form,"连接并开启锁屏遥控",true,v->connect());
         connect.setEnabled(false);
-        link=button(form,"使用二维码链接",false,v->linkDialog());
+        LinearLayout methods=rowMethods();
+        bluetooth=button(methods,"蓝牙直连",false,v->chooseRadio());
+        link=button(methods,"二维码链接",false,v->linkDialog());
+        for(Button b:new Button[]{bluetooth,link})b.setLayoutParams(new LinearLayout.LayoutParams(0,dp(54),1));
         link.setEnabled(false);link.setBackground(press(Color.TRANSPARENT,14));link.setTextColor(ACCENT);
         label(form,"音频始终从电脑输出。",14,MUTED);
         choices=column(entry);
@@ -142,6 +156,48 @@ public final class MainActivity extends Activity {
         player.setVisibility(View.GONE);
         player.setLayoutParams(new LinearLayout.LayoutParams(-1,-2,1));
         panels=new Panels(this,player);
+    }
+    private LinearLayout rowMethods(){
+        LinearLayout row=column(form);
+        row.setOrientation(LinearLayout.HORIZONTAL);row.setPadding(0,dp(10),0,0);return row;
+    }
+    private void resumeSaved(){
+        if(remote==null||remote.running())return;
+        String host=remote.savedHost();
+        if(!host.isEmpty())start(host,null,null);
+    }
+    void confirmForget(){
+        new android.app.AlertDialog.Builder(this).setMessage("忘记这台电脑并断开遥控？下次需要重新输入配对码。")
+            .setPositiveButton("忘记",(d,n)->{if(remote!=null)remote.forget();}).setNegativeButton("取消",null).show();
+    }
+    private void chooseRadio(){
+        if(radioHost!=null){
+            radioHost=null;ip.setVisibility(View.VISIBLE);link.setVisibility(View.VISIBLE);
+            bluetooth.setText("蓝牙直连");status.setText("连接电脑");return;
+        }
+        if(Build.VERSION.SDK_INT>=31&&checkSelfPermission(android.Manifest.permission.BLUETOOTH_CONNECT)!=0){
+            requestPermissions(new String[]{android.Manifest.permission.BLUETOOTH_CONNECT},2);return;
+        }
+        android.bluetooth.BluetoothAdapter adapter=getSystemService(android.bluetooth.BluetoothManager.class).getAdapter();
+        if(adapter==null||!adapter.isEnabled()){status.setText("请先开启蓝牙");return;}
+        java.util.ArrayList<android.bluetooth.BluetoothDevice> paired=new java.util.ArrayList<>(adapter.getBondedDevices());
+        String[] names=new String[paired.size()];
+        for(int i=0;i<names.length;i++){
+            android.bluetooth.BluetoothDevice d=paired.get(i);
+            names[i]=d.getName()==null?d.getAddress():d.getName();
+        }
+        android.app.AlertDialog.Builder dialog=new android.app.AlertDialog.Builder(this).setTitle("选择已配对的电脑").setNegativeButton("取消",null);
+        if(names.length==0)dialog.setMessage("请先在系统蓝牙设置中与电脑配对，再在电脑上启动 Bluetooth.cmd。");
+        else dialog.setItems(names,(d,i)->{
+            radioHost="bt:"+paired.get(i).getAddress();
+            ip.setVisibility(View.GONE);link.setVisibility(View.GONE);bluetooth.setText("改用 Wi-Fi");
+            status.setText(names[i]);pin.requestFocus();
+        });
+        dialog.show();
+    }
+    @Override public void onRequestPermissionsResult(int id,String[] permissions,int[] grants){
+        super.onRequestPermissionsResult(id,permissions,grants);
+        if(id==2&&grants.length>0&&grants[0]==0)chooseRadio();
     }
     private void linkDialog(){
         EditText url=new EditText(this);
@@ -164,17 +220,19 @@ public final class MainActivity extends Activity {
     }
     private void connect(){
         String host=ip.getText().toString().trim(), code=pin.getText().toString();
-        try{new Bridge(host);}catch(IllegalArgumentException e){ip.setError("请输入局域网 IPv4，不含端口");return;}
+        if(radioHost!=null)host=radioHost;
+        else try{new Bridge(host);}catch(IllegalArgumentException e){ip.setError("请输入局域网 IPv4，不含端口");return;}
         if(!code.matches("[0-9]{6}")){pin.setError("请输入六位数字");return;}
         start(host,code,null);
     }
     private void start(String host,String code,String token){
-        getPreferences(0).edit().putString("host",host).apply();
+        if(!host.startsWith("bt:"))getPreferences(0).edit().putString("host",host).apply();
         if(Build.VERSION.SDK_INT>=33&&checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)!=0)
             requestPermissions(new String[]{android.Manifest.permission.POST_NOTIFICATIONS},1);
         getSystemService(android.view.inputmethod.InputMethodManager.class).hideSoftInputFromWindow(pin.getWindowToken(),0);
         connect.setEnabled(false);link.setEnabled(false);pin.setText("");status.setText("正在连接…");
         startForegroundService(new Intent(this,RemoteService.class).setAction(RemoteService.CONNECT)
+            .putExtra("remember",remember.isChecked()).putExtra("resume",code==null&&token==null)
             .putExtra("ip",host).putExtra("pin",code).putExtra("token",token));
     }
     private void refresh(){
@@ -186,6 +244,12 @@ public final class MainActivity extends Activity {
         form.setVisibility(active?View.GONE:View.VISIBLE);
         player.setVisibility(ready?View.VISIBLE:View.GONE);
         connect.setEnabled(!active);link.setEnabled(!active);
+        bluetooth.setEnabled(!active);
+        boolean saved=!remote.savedHost().isEmpty();
+        reconnect.setVisibility(!active&&saved?View.VISIBLE:View.GONE);
+        reconnect.setOnLongClickListener(v->{confirmForget();return true;});
+        reconnect.setText(remote.savedHost().startsWith("bt:")?"通过蓝牙重新连接":"重新连接上次的电脑");
+        connect.setBackground(press(saved?0x18ffffff:ACCENT,14));connect.setTextColor(saved?WHITE:INK);
         status.setText("输入电脑地址与配对码".equals(remote.message)?"连接电脑":remote.message);
         StringBuilder names=new StringBuilder(active?"on":"off");
         for(int i=0;i<remote.zones.length();i++){

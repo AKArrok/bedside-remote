@@ -187,7 +187,18 @@ export class Remote {
       this.zone(id);
       route='play_from_here';args.queue_item_id=value;
     }else throw Error('invalid');
-    const reply=await this.request(transport+route,args);
+    const legacyQueue=action==='playFrom'&&/^1\.8\b/.test(this.version);
+    let reply;
+    try{
+      reply=await this.request(transport+route,args,legacyQueue?1200:6000);
+    }catch(error){
+      // Build 795 sometimes starts the item without completing play_from_here.
+      // Confirm against the live queue once. Never replay a timed-out request.
+      if(!legacyQueue||error.message!=='timeout')throw error;
+      await this.refresh();
+      if(this.zone(id).state==='playing'&&(await this.queue(id))[0]?.id===value)return;
+      throw error;
+    }
     if(reply.name!=='Success')throw Error(route+': '+reply.name);
   }
 }

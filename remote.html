@@ -124,15 +124,26 @@ body:has(dialog[open]){overflow:hidden}
 #libSearch{display:flex;align-items:center;background:#ffffff0d;border-radius:14px;padding-left:14px;gap:8px}
 #libSearch svg{width:20px;color:var(--muted)}
 #query{background:none;border:none;min-width:0;flex:1;height:48px}
-#libSearch button,#pages button{min-height:46px;padding:0 13px;font-weight:600;color:var(--accent)}
-#categories,#pages{display:flex;align-items:center;justify-content:space-between;gap:8px}
+#libSearch button{min-height:46px;padding:0 13px;font-weight:600;color:var(--accent)}
+#categories{display:flex;align-items:center;justify-content:space-between;gap:8px}
 #categories button,#retryLibrary{background:#ffffff10;min-height:44px;flex:1;border-radius:13px;font-size:15px;font-weight:600}
 #categories [aria-pressed=true]{background:var(--accent);color:#0c2116}
 #library p{margin:6px 0;line-height:1.65;overflow-wrap:anywhere}
 #libRows{overflow:auto;overscroll-behavior:contain;min-height:56px;flex:1}
 #library[aria-busy=true] #libRows{opacity:.55}
 #libRows .add{min-height:60px;display:flex;gap:12px;border-radius:14px;background:#ffffff0e;padding:14px;width:100%;margin:10px 0;color:var(--accent);font-weight:600}
-#pages{border-top:1px solid #ffffff16;font-size:14px;color:var(--muted)}
+#libBody{display:flex;min-height:0;flex:1;gap:8px}
+#library.compact #libBody{flex:0 1 auto}
+#letters{display:flex;flex-direction:column;justify-content:center;width:26px;touch-action:none;user-select:none}
+#letters button{font-size:11px;line-height:1;min-height:0;flex:1;max-height:23px;font-weight:700;color:var(--accent);padding:0}
+#letters button.active{background:var(--accent);color:#151a16;border-radius:12px}
+#libRows{overflow-anchor:none}
+#lyrics{height:min(82dvh,710px)}
+#lyricsSource{color:var(--accent);margin-top:10px;font-size:14px}
+#lyricLines{overflow:auto;overscroll-behavior:contain;flex:1;padding:8px 0 25%;scrollbar-width:none}
+#lyricLines p{white-space:pre-wrap;line-height:1.4;font-weight:650;font-size:22px;margin:20px 0;color:var(--muted)}
+#lyricLines p.here{color:var(--accent)}
+#lyricFollow{min-height:44px;color:var(--accent);background:#ffffff12;border-radius:16px}
 #retryLibrary{flex:none;color:var(--accent)}
 .night .sheet{background:#121314;color:#dfdacf}
 #largeMode,#exitLarge{font-weight:600;color:var(--accent);background:#9fe6bc12;border-radius:14px;min-height:46px}
@@ -210,7 +221,7 @@ body.large nav button:not(#toggle),body.large #toggle{width:100%;height:clamp(90
   <h2>播放详情<button id="dismiss" aria-label="关闭"><svg viewBox="0 0 24 24" class="line"><path d="M6 6l12 12M6 18L18 6"/></svg></button></h2>
   <dl><dt>曲目</dt><dd id="trackName"></dd><dt>艺人</dt><dd id="trackArtist"></dd><dt>专辑</dt><dd id="album"></dd><dt>播放设备</dt><dd id="deviceName"></dd><dt>播放器</dt><dd id="version">Roon</dd></dl>
   <div class="bookTools" id="bookTools" hidden>
-    <button id="albumSearch">查找专辑</button><button id="savedButton">我的音乐</button>
+    <button id="albumSearch">查找专辑</button><button id="lyricButton">歌词</button><button id="savedButton">我的音乐</button>
   </div>
   <button id="largeMode">开启床头大按键</button>
   <section id="pathPanel" hidden>
@@ -219,6 +230,11 @@ body.large nav button:not(#toggle),body.large #toggle{width:100%;height:clamp(90
     <p id="pathText" role="status"></p>
     <ol id="steps"></ol>
   </section>
+</dialog>
+<dialog id="lyrics" class="sheet" aria-labelledby="lyricHeading">
+  <h2 id="lyricHeading">歌词<button class="close" aria-label="关闭歌词">×</button></h2>
+  <p id="lyricsSource" role="status"></p><div id="lyricLines"></div>
+  <button id="lyricFollow" hidden>回到当前行</button>
 </dialog>
 <dialog id="saved" class="sheet" aria-labelledby="savedTitle">
   <h2 id="savedTitle">我的音乐<button class="close" aria-label="关闭我的音乐">×</button></h2>
@@ -253,8 +269,7 @@ body.large nav button:not(#toggle),body.large #toggle{width:100%;height:clamp(90
   </div>
   <p id="libHint" role="status"></p>
   <button id="retryLibrary" hidden>重新连接曲库</button>
-  <div id="libRows"></div>
-  <div id="pages" hidden><button id="libPrev">上一页</button><span id="libRange"></span><button id="libNext">下一页</button></div>
+  <div id="libBody"><div id="libRows"></div><div id="letters" aria-label="快速索引" hidden></div></div>
 </dialog>
 <dialog id="sleepPanel" class="sheet" aria-labelledby="sleepTitle">
   <h2 id="sleepTitle">睡眠定时器<button class="close" aria-label="关闭睡眠定时器">×</button></h2>
@@ -442,6 +457,9 @@ function draw(msg=''){
   $('bookTools').hidden=!z||!z.outputs;
   $('savedButton').disabled=typeof z?.favorite!=='boolean';
   $('albumSearch').disabled=!z?.album;
+  $('lyricButton').disabled=!z?.track;
+  if(!z?.track)$('lyrics').close();
+  else if($('lyrics').open)updateLyrics(z);
   $('favorite').hidden=typeof z?.favorite!=='boolean'||!z.title;
   $('favorite').setAttribute('aria-pressed',String(!!z?.favorite));
   $('favorite').setAttribute('aria-label',z?.favorite?'取消收藏':'收藏当前歌曲');
@@ -481,7 +499,7 @@ function draw(msg=''){
 $('zone').onchange=()=>{selected=$('zone').value;localStorage.setItem('zone',selected);$('note').textContent='';draw()};
 async function api(path,data){
   const r=await fetch(path,{method:data?'POST':'GET',headers:{Authorization:'Bearer '+token},
-    body:data?JSON.stringify(data):undefined,signal:AbortSignal.timeout(path==='/library'?19000:6500)});
+    body:data?JSON.stringify(data):undefined,signal:AbortSignal.timeout(['/library','/lyrics'].includes(path)?19000:6500)});
   if(!r.ok)throw Error(String(r.status));return r.json();
 }
 async function refresh(){
@@ -634,7 +652,7 @@ function clearLibrary(){
   library.classList.add('compact');
   libPage=null;$('libRows').replaceChildren();
   $('libTitle').textContent='音乐资料库';
-  $('pages').hidden=$('libBack').hidden=true;
+  $('letters').hidden=$('libBack').hidden=true;
 }
 function libraryStatus(status){
   libStatus=status;
@@ -679,9 +697,10 @@ function renderLibrary(page){
   libPage=page;
   $('libTitle').textContent=page.title||'音乐资料库';
   $('libBack').hidden=!page.back;
-  $('pages').hidden=!page.offset&&!page.more;
-  $('libPrev').disabled=!page.offset;$('libNext').disabled=!page.more;
-  $('libRange').textContent=(page.offset+1)+'–'+Math.min(page.count,page.offset+40)+' / '+page.count;
+  const rail=$('letters');rail.replaceChildren();rail.hidden=true;
+  const alpha=!page.back&&page.indexed;
+  if(alpha)page.rows.sort((a,b)=>a.initial<b.initial?-1:a.initial>b.initial?1:0);
+  let previous='';
   const list=$('libRows');
   list.replaceChildren();list.scrollTop=0;
   renderDetail(page,list);
@@ -699,6 +718,15 @@ function renderLibrary(page){
       title.textContent=row.title;subtitle.textContent=row.subtitle;arrow.textContent='›';
       copy.append(title);if(row.subtitle)copy.append(subtitle);
       button.append(copy,arrow);
+      if(alpha&&row.initial!==previous){
+        previous=row.initial;
+        const key=document.createElement('button');key.textContent=previous;
+        key.onclick=()=>{
+          list.scrollTop+=button.getBoundingClientRect().top-list.getBoundingClientRect().top;
+          rail.querySelector('.active')?.classList.remove('active');key.classList.add('active');
+        };
+        rail.append(key);
+      }
       button.onclick=()=>browse('open',{index:row.index});
     }else{
       button.className='add';
@@ -707,15 +735,33 @@ function renderLibrary(page){
     }
     list.append(button);
   }
+  rail.hidden=rail.childElementCount<2;
+  list.scrollTop=page.top||0;
+}
+const libHistory=[];
+const letters=$('letters');
+letters.onpointerdown=e=>{letters.setPointerCapture(e.pointerId);jumpAt(e)};
+letters.onpointermove=e=>{if(letters.hasPointerCapture(e.pointerId))jumpAt(e)};
+function jumpAt(e){
+  const buttons=Array.from(letters.children);
+  if(!buttons.length)return;
+  const target=buttons.reduce((best,el)=>Math.abs(el.getBoundingClientRect().top+el.offsetHeight/2-e.clientY)<
+    Math.abs(best.getBoundingClientRect().top+best.offsetHeight/2-e.clientY)?el:best);
+  if(!target.classList.contains('active')||e.type==='pointerdown')target.click();
 }
 async function browse(op,options={}){
   if(libBusy||!current()||!library.open)return;
-  const seq=++libSeq,id=selected;
+  const seq=++libSeq,id=selected,top=$('libRows').scrollTop;
   libBusy=true;library.setAttribute('aria-busy','true');
   $('libRows').inert=true;
   libMessage(op==='enqueue'?'正在提交…':op==='connect'?'正在连接曲库…':'正在读取…');
   try{
-    const result=await api('/library',{id,op,revision:libPage?.revision,...options});
+    const result=await api('/library',{id,op,revision:libPage?.revision,continuous:true,...options});
+    while(result.more&&seq===libSeq&&id===selected){
+      const next=await api('/library',{id,op:'more',revision:result.revision,offset:result.next});
+      if(next.revision!==result.revision||!(next.next>result.next))throw Error('cursor');
+      result.rows.push(...next.rows);result.next=next.next;result.more=next.more;
+    }
     if(seq!==libSeq||id!==selected)return;
     if(op==='connect'){
       libBusy=false;
@@ -725,7 +771,12 @@ async function browse(op,options={}){
       $('libraryButton').disabled=true;
       setTimeout(()=>{if(current())draw()},520);
       library.close();notify(result.added==='next'?'已安排下一首播放':'已加到队尾');
-    }else renderLibrary(result);
+    }else{
+      if(op==='open')libHistory.push({top,indexed:libPage?.indexed});
+      if(op==='back')Object.assign(result,libHistory.pop()||{});
+      if(op==='start'){libHistory.length=0;result.indexed=options.category!=='search';}
+      renderLibrary(result);
+    }
   }catch(e){
     if(seq!==libSeq)return;
     if(op==='connect')libraryStatus('offline');
@@ -753,8 +804,6 @@ $('libSearch').onsubmit=e=>{
   if(!$('query').value.trim())return;
   $('query').blur();startCategory('search');
 };
-$('libNext').onclick=()=>browse('forward');
-$('libPrev').onclick=()=>browse('previous');
 $('libBack').onclick=()=>browse('back');
 $('retryLibrary').onclick=()=>browse('connect');
 function openLibrary(query=''){
@@ -764,6 +813,48 @@ function openLibrary(query=''){
   library.showModal();libraryStatus('connecting');browse('connect');
 }
 $('libraryButton').onclick=()=>openLibrary();
+const lyrics=$('lyrics'),lines=$('lyricLines'),follow=$('lyricFollow'),sourceLabel=$('lyricsSource');
+let lyricSeq=0,lyricKey='',words=[],highlight=-1,manual=false,lyricPosition=0,lyricAt=0;
+function syncLine(jump=false){
+  const z=current();
+  if(!lyrics.open||!z||z.track!==lyricKey||!words.length||z.position==null)return;
+  const time=lyricPosition*1000+(z.state==='playing'?Math.min(1800,performance.now()-lyricAt):0);
+  let i=-1;while(i+1<words.length&&words[i+1].at<=time)i++;
+  if(i===highlight&&!jump)return;
+  lines.children[highlight]?.classList.remove('here');highlight=i;
+  const el=lines.children[i];if(!el)return;
+  el.classList.add('here');
+  if(!manual)lines.scrollBy({top:el.getBoundingClientRect().top-lines.getBoundingClientRect().top-lines.clientHeight*.25,
+    behavior:jump?'instant':'smooth'});
+}
+async function updateLyrics(z){
+  if(lyricPosition!==z.position||lyricKey!==z.track){lyricPosition=z.position;lyricAt=performance.now()}
+  if(z.track===lyricKey)return;
+  lyricKey=z.track;const seq=++lyricSeq;
+  words=[];highlight=-1;manual=false;follow.hidden=true;lines.replaceChildren();lines.scrollTop=0;
+  sourceLabel.textContent='正在查找本机歌词…';
+  try{
+    const data=await api('/lyrics',{id:z.id,track:z.track,online:true});
+    if(seq!==lyricSeq||!lyrics.open||data.track!==current()?.track)return;
+    const name=({lrc:'本地 LRC',tags:'内嵌歌词',lrclib:'LRCLIB'})[data.source];
+    sourceLabel.textContent=data.lines.length?name+' · '+(data.synced?'逐行同步':'纯文本')+' · '+z.title:
+      data.instrumental?'纯音乐':'未找到匹配歌词';
+    for(const line of data.lines){
+      const p=document.createElement('p');p.textContent=line.text;lines.append(p);
+    }
+    if(data.synced){words=data.lines;syncLine(true)}
+  }catch{if(seq===lyricSeq)sourceLabel.textContent='暂时无法读取歌词，请重新打开'}
+}
+for(const event of ['touchstart','wheel','pointerdown'])lines.addEventListener(event,()=>{
+  if(words.length){manual=true;follow.hidden=false}
+},{passive:true});
+follow.onclick=()=>{manual=false;follow.hidden=true;syncLine(true)};
+let lyricClock;
+lyrics.onclose=()=>{lyricSeq++;lyricKey='';words=[];clearInterval(lyricClock);lines.replaceChildren()};
+$('lyricButton').onclick=()=>{
+  if(!current()?.track)return;
+  $('info').close();lyrics.showModal();updateLyrics(current());lyricClock=setInterval(()=>syncLine(),220);
+};
 $('albumSearch').onclick=()=>{$('info').close();openLibrary(current().album)};
 library.onclose=()=>{
   libSeq++;libBusy=false;libStatus=null;

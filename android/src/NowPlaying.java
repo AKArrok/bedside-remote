@@ -14,6 +14,11 @@ final class NowPlaying extends LinearLayout {
     private final Panels panel;
     final ImageView cover;
     private final FrameLayout jacket;
+    private final ImageView previousArt;
+    private final LinearLayout copy;
+    private int direction=1;
+    private long requestedAt;
+    private android.animation.ValueAnimator textFade,lightFade;
     private final TextView title,artist,left,right,output,sleepTime,upNext,nextTitle,info;
     private final Icon exitLarge,prev,toggle,next,shuffle,loop,heart,night,timer,library,books,rewind,forward;
     private final LinearLayout queue,content;
@@ -69,6 +74,9 @@ final class NowPlaying extends LinearLayout {
         jacket=new FrameLayout(a);
         GradientDrawable frame=a.surface(0xff161313);frame.setCornerRadius(dp(22));
         jacket.setBackground(frame);jacket.setClipToOutline(true);jacket.setElevation(dp(10));
+        previousArt=new Sleeve(a,0);previousArt.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        previousArt.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
+        jacket.addView(previousArt,new FrameLayout.LayoutParams(-1,-1));
         cover=new Sleeve(a,0);cover.setScaleType(ImageView.ScaleType.FIT_CENTER);
         cover.setContentDescription("专辑封面，点按或下滑查找专辑，左右滑动切歌，上滑打开队列");
         cover.setOnClickListener(v->panel.albumSearch());
@@ -92,7 +100,7 @@ final class NowPlaying extends LinearLayout {
         LinearLayout meta=a.column(null);meta.setOrientation(HORIZONTAL);meta.setGravity(Gravity.CENTER_VERTICAL);
         meta.setPadding(dp(20),0,dp(13),dp(21));
         jacket.addView(meta,new FrameLayout.LayoutParams(-1,-2,Gravity.BOTTOM));
-        LinearLayout copy=a.column(meta);copy.setLayoutParams(new LayoutParams(0,-2,1));
+        copy=a.column(meta);copy.setLayoutParams(new LayoutParams(0,-2,1));
         title=text(copy,"",w<dp(360)||landscape?26:33,WHITE);
         title.setTypeface(Typeface.DEFAULT_BOLD);title.setLetterSpacing(-.038f);
         title.setSingleLine(false);title.setMaxLines(2);
@@ -160,12 +168,19 @@ final class NowPlaying extends LinearLayout {
         upNext=text(summary,"播放队列",12,SOFT);
         nextTitle=text(summary,"",15,WHITE);nextTitle.setPadding(0,dp(3),0,0);
         nextTitle.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));
+        icon(foot,"lyrics","歌词",22,48,panel::openLyrics);
         library=icon(foot,"search","搜索曲库",22,49,()->panel.openLibrary(""));
         books=icon(foot,"books","我的音乐",22,49,panel::openCollection);
         artwork(null);
     }
     private void control(String op){
-        if(a.remote!=null&&a.remote.allowed(op))a.remote.send(op);
+        if(a.remote!=null&&a.remote.allowed(op)){
+            if("next".equals(op)||"previous".equals(op)){
+                direction="next".equals(op)?1:-1;
+                requestedAt=android.os.SystemClock.elapsedRealtime();
+            }
+            a.remote.send(op);
+        }
     }
     private void skip(int seconds){
         if(!seek.isEnabled()||dragging)return;
@@ -218,12 +233,17 @@ final class NowPlaying extends LinearLayout {
         WindowManager.LayoutParams p=a.getWindow().getAttributes();
         p.screenBrightness=dim?.08f:WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE;
         a.getWindow().setAttributes(p);
+        if(lightFade!=null)lightFade.cancel();
         a.atmosphere(fog,dim);cover.setAlpha(dim?.43f:1f);
         night.setBackground(a.press(dim?0x26ffc895:0,24));
         night.color(dim?ACCENT:WHITE);night.setSelected(dim);
         night.setContentDescription(dim?"退出夜间模式":"夜间模式");
     }
     void artwork(Bitmap image){
+        boolean mix=motion()&&cover.getDrawable()!=null;
+        int from=fog;
+        previousArt.animate().cancel();cover.animate().cancel();
+        previousArt.setImageDrawable(mix?cover.getDrawable():null);
         cover.setImageBitmap(image==null?a.mural():image);
         fog=0xff693416;
         if(image!=null){
@@ -236,7 +256,52 @@ final class NowPlaying extends LinearLayout {
             }
             fog=Color.rgb(18+r/weight/2,20+g/weight/2,26+b/weight/2);
         }
-        appearance();
+        if(!mix){appearance();return;}
+        float opacity=dim?.43f:1f;
+        previousArt.setAlpha(opacity);
+        previousArt.setTranslationX(0);
+        previousArt.animate().alpha(0).translationX(-direction*dp(16)).setDuration(330)
+            .withEndAction(()->previousArt.setImageDrawable(null)).start();
+        cover.setAlpha(0f);cover.setTranslationX(direction*dp(22));
+        cover.setScaleX(1.045f);cover.setScaleY(1.045f);
+        cover.animate().alpha(opacity).translationX(0).translationY(0).scaleX(1f).scaleY(1f)
+            .setInterpolator(new android.view.animation.PathInterpolator(.22f,.65f,.25f,1f)).setDuration(420).start();
+        if(lightFade!=null)lightFade.cancel();
+        if(!dim&&from!=fog){
+            lightFade=android.animation.ValueAnimator.ofArgb(from,fog);
+            lightFade.setDuration(420);
+            lightFade.addUpdateListener(v->a.atmosphere((Integer)v.getAnimatedValue(),false));
+            lightFade.start();
+        }
+    }
+    private boolean motion(){return isShown()&&isLaidOut()&&android.animation.ValueAnimator.areAnimatorsEnabled();}
+    // Keep the previous lettering at its original baseline even when the new title wraps.
+    private void transitionText(){
+        if(textFade!=null)textFade.cancel();
+        if(!motion()||copy.getWidth()<1||copy.getHeight()<1)return;
+        Bitmap text=Bitmap.createBitmap(copy.getWidth(),copy.getHeight(),Bitmap.Config.ARGB_8888);
+        copy.draw(new Canvas(text));
+        android.graphics.drawable.BitmapDrawable old=new android.graphics.drawable.BitmapDrawable(getResources(),text);
+        int x=copy.getLeft()+((View)copy.getParent()).getLeft();
+        int y=copy.getTop()+((View)copy.getParent()).getTop();
+        old.setBounds(x,y,x+text.getWidth(),y+text.getHeight());
+        jacket.getOverlay().add(old);
+        final int distance=direction*dp(32);
+        textFade=android.animation.ValueAnimator.ofFloat(0,1);
+        textFade.setDuration(360);
+        textFade.setInterpolator(new android.view.animation.PathInterpolator(.25f,.45f,.25f,1f));
+        textFade.addUpdateListener(v->{
+            float t=(Float)v.getAnimatedValue();
+            old.setAlpha((int)(255*Math.max(0f,1-2*t)));
+            old.setBounds(x-(int)(distance*t),y,x+text.getWidth()-(int)(distance*t),y+text.getHeight());
+            copy.setTranslationX(distance*(1-t));copy.setAlpha(Math.max(0,(t-.25f)/.75f));
+        });
+        textFade.addListener(new android.animation.AnimatorListenerAdapter(){
+            public void onAnimationEnd(android.animation.Animator animation){
+                jacket.getOverlay().remove(old);copy.setTranslationX(0);copy.setAlpha(1f);
+            }
+        });
+        textFade.start();
     }
     private void swipe(){
         cover.setOnTouchListener(new OnTouchListener(){
@@ -246,6 +311,7 @@ final class NowPlaying extends LinearLayout {
                 float dx=event.getRawX()-startX,dy=event.getRawY()-startY;
                 int action=event.getActionMasked();
                 if(action==MotionEvent.ACTION_DOWN){
+                    cover.animate().cancel();cover.setScaleX(1);cover.setScaleY(1);cover.setAlpha(dim?.43f:1f);
                     startX=event.getRawX();startY=event.getRawY();axis=0;
                     v.getParent().requestDisallowInterceptTouchEvent(true);
                 }else if(action==MotionEvent.ACTION_MOVE){
@@ -293,6 +359,10 @@ final class NowPlaying extends LinearLayout {
         if(z==null){zone="";track="";dragging=false;return;}
         RemoteService service=a.remote;
         int api=service.api;
+        if(!track.isEmpty()&&!track.equals(z.optString("track"))&&!z.optString("track").isEmpty()){
+            if(android.os.SystemClock.elapsedRealtime()-requestedAt>3000)direction=1;
+            transitionText();requestedAt=0;
+        }
         zone=z.optString("id");track=z.optString("track");
         title.setText(z.optString("title").isEmpty()?"暂无曲目":z.optString("title"));
         String by=z.optString("artist"),album=z.optString("album");

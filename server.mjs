@@ -1,7 +1,7 @@
 import { createServer } from 'node:http';
 import { networkInterfaces } from 'node:os';
 import { randomBytes,randomInt } from 'node:crypto';
-import { readFileSync, existsSync } from 'node:fs';
+import { readFileSync, existsSync, mkdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname,join } from 'node:path';
 import { createRequire } from 'node:module';
@@ -9,12 +9,19 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { Remote,actions,portFromLog,capabilities } from './roon.mjs';
 import { SleepTimers,durations,maxMinutes,maxTracks,canCount } from './sleep.mjs';
 import { readSignal } from './signal.mjs';
+import { resolveLyrics } from './lyrics.mjs';
 import { Library } from './library.mjs';
+import { Devices } from './devices.mjs';
 import { Collection } from './collection.mjs';
 
 const root=dirname(fileURLToPath(import.meta.url));
 const home=join(root,'../../work/local');
 const directory=existsSync(join(home,'bedside.json'))?home:join(root,'.local');
+const emulator=process.argv[2]==='--emulator';
+const profile=emulator?join(directory,'emulator'):directory;
+if(emulator)mkdirSync(profile,{recursive:true});
+const devices=new Devices(profile);
+if(process.argv[2]==='--forget-devices'){devices.forget();console.log('Trusted devices cleared.');process.exit(0)}
 const remote=new Remote(directory);
 let library,appLibrary,collection;
 function startLibrary(){
@@ -32,7 +39,7 @@ function startLibrary(){
 const timers=new SleepTimers();
 const commands=[...actions,'seek','shuffle','loop','radio','playFrom','sleep','sleepTracks'];
 const token=randomBytes(24).toString('base64url');
-const host=process.argv[2] || '127.0.0.1';
+const host=emulator?'127.0.0.1':process.argv[2] || '127.0.0.1';
 const wifi=Object.entries(networkInterfaces()).flatMap(([nic,ips])=>
   ips.filter(ip=>ip.family==='IPv4'&&!ip.internal&&/^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(ip.address))
   .map(ip=>({nic,ip:ip.address}))).sort((a,b)=>Number(/wlan|wi-fi|无线/i.test(b.nic))-Number(/wlan|wi-fi|无线/i.test(a.nic)));
@@ -40,11 +47,18 @@ if(host==='--list') {
   wifi.forEach(({nic,ip},i)=>console.log('  '+(i+1)+'   '+nic+'   '+ip));
   process.exit(0);
 }
-const bind=host==='127.0.0.1'?host:wifi[Number(host)-1]?.ip;
+const managed=process.argv[3]==='--managed';
+const bind=managed?wifi.find(n=>n.ip===host)?.ip:host==='127.0.0.1'?host:wifi[Number(host)-1]?.ip;
 if(!bind){console.error('Choose a local network number.');process.exit(1)}
-const base='http://'+bind+':17895';
-const panel=process.argv.includes('--panel');
+const base='http://'+(emulator?'10.0.2.2':bind)+':17895';
+const panel=managed||process.argv.includes('--panel')||process.argv.includes('--bluetooth');
 const phone=process.argv[4];
+if(managed){
+  if(!phone)process.exit(1);
+  // The panel owns the write end. A crashed panel also closes the listener.
+  process.stdin.on('end',()=>process.exit(0));
+  process.stdin.resume();
+}
 const pin=String(randomInt(100000,1000000));
 let attempts=[];
 let paired=false;
@@ -59,7 +73,7 @@ function snapshot(){
     actions:actions.filter(a=>z['is_'+a+'_allowed']),
     ...capabilities(z),sleep:timers.remaining(z),sleepTracks:timers.count(z),canCount:canCount(z)
   }));
-  return {status:remote.status,version:remote.version,zones,durations,maxMinutes,maxTracks,api:6,
+  return {status:remote.status,version:remote.version,zones,durations,maxMinutes,maxTracks,api:7,
     library:library?.client.status||'idle'};
 }
 let busy=false, last=0, lastTimer=0;
@@ -78,7 +92,18 @@ const server=createServer(async(req,res)=>{
     if(attempts.length>=5)return json(429);
     attempts.push(Date.now());
     if(req.headers['x-pair-code']!==pin)return json(401);
-    return json(200,{token});
+    const remembered=devices.remember(req.headers['x-bedside-key']);
+    return json(200,{token,remembered});
+  }
+  if(req.method==='POST'&&req.headers.origin===base&&['/challenge','/resume'].includes(req.url)){
+    const id=req.headers['x-bedside-id'];
+    try{
+      if(req.url==='/challenge'){
+        const nonce=devices.challenge(id);
+        return nonce?json(200,{nonce}):json(401);
+      }
+      return devices.accept(id,req.headers['x-bedside-signature'])?json(200,{token}):json(401);
+    }catch{return json(503)}
   }
   if(req.headers.authorization!=='Bearer '+token)return json(401);
   const browser=req.headers['x-bedside-client']==='android'?appLibrary:library;
@@ -97,14 +122,14 @@ const server=createServer(async(req,res)=>{
     try{return json(200,{items:await remote.queue(zone.zone_id)})}
     catch{return json(502)}
   }
-  const thumb=req.url.match(/^\/thumb\/([a-zA-Z0-9_-]{16})\/(\d{1,2})$/);
+  const thumb=req.url.match(/^\/thumb\/([a-zA-Z0-9_-]{16})\/(\d{1,7})$/);
   if(req.method==='GET'&&(thumb||req.url.startsWith('/art/'))){
     const key=thumb?(browser?.client.status==='ready'&&browser.thumbnail(thumb[1],Number(thumb[2]))):
       remote.zones.map(z=>z.now_playing?.image_key).concat(browser?.client.status==='ready'?browser.page?.image:null)
       .find(k=>k&&req.url==='/art/'+encodeURIComponent(k));
     if(!key||remote.status!=='ready')return json(404);
     try{
-      const size=thumb?144:800;
+      const size=thumb?144:req.headers['x-bedside-transport']==='bluetooth'?480:800;
       const url='http://127.0.0.1:'+remote.port+'/api/image/'+encodeURIComponent(key)+'?scale=fit&width='+size+'&height='+size+'&format=image/jpeg';
       const image=await fetch(url,{redirect:'error',signal:AbortSignal.timeout(4500)});
       const type=image.headers.get('content-type')?.split(';')[0];
@@ -115,10 +140,10 @@ const server=createServer(async(req,res)=>{
     }catch{return json(502)}
   }
   if(req.method==='GET'&&req.url==='/state'){
-    if(!paired&&req.socket.remoteAddress!==bind){paired=true;console.log('Mobile connected')}
+    if(!paired&&(req.socket.remoteAddress!==bind||req.headers['x-bedside-transport']==='bluetooth')){paired=true;console.log('Mobile connected')}
     return json(200,snapshot());
   }
-  if(req.method!=='POST'||!['/command','/library','/collection'].includes(req.url)||req.headers.origin!==base)return json(403);
+  if(req.method!=='POST'||!['/command','/library','/collection','/lyrics'].includes(req.url)||req.headers.origin!==base)return json(403);
   if(remote.status!=='ready')return json(503);
   const parts=[];
   let size=0;
@@ -127,6 +152,16 @@ const server=createServer(async(req,res)=>{
     const input=JSON.parse(Buffer.concat(parts).toString('utf8'));
     const {id,action,value,track,op}=input;
     if(remote.status!=='ready'||!remote.zones.some(z=>z.zone_id===id))return json(400);
+    if(req.url==='/lyrics'){
+      const z=snapshot().zones.find(z=>z.id===id);
+      if(!track||z?.track!==track)return json(409);
+      const {title,artist,album,length}=z;
+      try{
+        const lyrics=await resolveLyrics({title,artist,album,length},input.online===true);
+        if(!remote.zones.some(item=>item.zone_id===id&&capabilities(item).track===track))return json(409);
+        return json(200,{track,...lyrics});
+      }catch{return json(502)}
+    }
     if(req.url==='/collection'){
       try{
         collection.update(remote.zone(id),input);
@@ -157,6 +192,7 @@ const server=createServer(async(req,res)=>{
       else {
         if(action==='seek')await remote.refresh();
         await remote.control(id,action,value,track);
+        if(action==='play')timers.resumed(id);
         if(['seek','previous','next','playFrom'].includes(action))timers.cancelTracks(id);
         await remote.refresh().catch(()=>{});
       }
@@ -168,6 +204,11 @@ const server=createServer(async(req,res)=>{
 server.on('error',e=>{console.error(e.code);process.exit(1)});
 server.listen(17895,bind,()=>{
   const link=base+'/#'+token;
+  if(process.argv.includes('--bluetooth')){
+    if(bind!=='127.0.0.1'){console.error('Bluetooth requires loopback');process.exit(1)}
+    console.log('PANEL '+JSON.stringify({pin}));
+    return;
+  }
   if(!panel)console.log('Bedside Remote  |  Ctrl+C to stop\n'+link+'\nPIN '+pin);
   try {
     const require=createRequire(import.meta.url);
@@ -178,13 +219,13 @@ server.listen(17895,bind,()=>{
       qr.addData(link);qr.make();
       console.log('PANEL '+JSON.stringify({base,pin,matrix:qr.modules}));
     }else require(lib).generate(link,{small:true});
-  }catch{if(panel){console.error('QR unavailable');process.exit(1)}}
+  }catch{if(panel)console.log('PANEL '+JSON.stringify({base,pin,matrix:[]}))}
 });
 for(;;){
   try{
     remote.port=portFromLog();
     await remote.connect();
-    collection=new Collection(directory,remote.core);
+    collection=new Collection(profile,remote.core);
     console.log('Ready. Zones:',remote.zones.length);
     while(remote.status==='ready'){
       await sleep(timers.interval());

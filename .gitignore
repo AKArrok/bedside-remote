@@ -2,6 +2,7 @@
 bedside.json
 bedside-library.json
 collection-*.json*
+trusted-devices.json*
 .env
 .env.*
 *.log
@@ -16,3 +17,7 @@ android/build/
 *.apk
 *.idsig
 *.class
+*.p12
+*.pfx
+*.dpapi
+!docs/images/*.png

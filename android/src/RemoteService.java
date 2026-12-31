@@ -21,6 +21,7 @@ public final class RemoteService extends Service {
     private String coverKey="";
     private Bitmap artwork,thumbnail;
     Bitmap artwork(){return artwork;}
+    boolean loadingCover(){return thumbnail==null&&!coverKey.isEmpty();}
     private MediaSession session;
     private NotificationManager notifications;
     private volatile Bridge bridge;
@@ -35,7 +36,17 @@ public final class RemoteService extends Service {
     String libraryStatus="",version="";
     int maxMinutes=720,maxTracks=99;
     JSONArray durations;
-    private String preferred="";
+    private String preferred="",host="";
+    private boolean remember,trustedSession;
+    private android.content.SharedPreferences saved(){return getSharedPreferences("trusted",0);}
+    String savedHost(){return saved().getString("target","");}
+    boolean automatic(){return !savedHost().isEmpty()&&saved().getBoolean("auto",false);}
+    void forget(){
+        String old=savedHost();
+        saved().edit().clear().apply();
+        if(!old.isEmpty())worker.execute(()->{try{new DeviceKey(old).forget();}catch(Exception ignored){}});
+        if(running())disconnect("已忘记电脑");else {message="已忘记电脑";publish();}
+    }
     Bridge connection(){return bridge;}
     boolean fresh(){return running()&&current()!=null&&SystemClock.elapsedRealtime()-received<6500;}
     void reload(){
@@ -71,17 +82,20 @@ public final class RemoteService extends Service {
         if(CONNECT.equals(op)){
             if(!running()){
                 String ip=intent.getStringExtra("ip"), pin=intent.getStringExtra("pin");
-                message="正在配对…";
+                host=ip;
+                remember=intent.getBooleanExtra("remember",false);trustedSession=false;
+                boolean resume=intent.getBooleanExtra("resume",false);
+                message=resume?"正在恢复连接…":"正在配对…";
                 startForeground(1,notice(null));
                 try{
                     String token=intent.getStringExtra("token");
-                    if(ip==null||pin==null&&token==null)throw new IllegalArgumentException();
-                    bridge=new Bridge(ip);
+                    if(ip==null||pin==null&&token==null&&!(resume&&ip.equals(savedHost())))throw new IllegalArgumentException();
+                    bridge=ip.startsWith("bt:")?new Bridge(ip,new RadioPipe(this,ip)):new Bridge(ip);
                     bridge.token=token;
                     android.content.SharedPreferences prefs=getSharedPreferences("output",0);
                     preferred=bridge.base.equals(prefs.getString("computer",""))?prefs.getString("zone",""):"";
-                    request(pin,null);
-                }catch(IllegalArgumentException ex){disconnect("请核对地址和配对码");}
+                    publish();request(pin,null);
+                }catch(IllegalArgumentException|SecurityException ex){stop("请检查连接地址、蓝牙开关及配对状态");}
             }
         }else if(DISCONNECT.equals(op)||!running())disconnect("已断开，电脑播放不受影响");
         else if(selected.equals(intent.getStringExtra("zone")))send(op);
@@ -124,13 +138,26 @@ public final class RemoteService extends Service {
     private final Runnable poll=()->{if(running()&&!busy)request(null,null);};
     private void request(String pin,String op){
         final Bridge client=bridge;
+        final String target=host;
+        final boolean save=remember;
         final int seq=++sequence;
         final String id=selected;
         final long start=SystemClock.elapsedRealtime();
         busy=true;commanding=op!=null;
         worker.execute(()->{
             try{
-                if(pin!=null)client.token=new JSONObject(client.pair(pin)).getString("token");
+                boolean registered=false;
+                if(pin!=null){
+                    String key=null;
+                    if(save)try{key=new DeviceKey(target).enroll();}catch(Exception ignored){}
+                    JSONObject result=new JSONObject(client.pair(pin,key));
+                    client.token=result.getString("token");
+                    registered=key!=null&&result.optBoolean("remembered");
+                }else if(client.token==null){
+                    client.token=new DeviceKey(target).resume(client);
+                    registered=true;
+                }
+                final boolean trusted=registered;
                 if(op!=null){
                     if(SystemClock.elapsedRealtime()-start>1500||!valid(seq,id,client))throw new Bridge.Failure(408);
                     client.command(new JSONObject().put("id",id).put("action",op).toString());
@@ -139,6 +166,9 @@ public final class RemoteService extends Service {
                 main.post(()->{
                     if(seq!=sequence||bridge!=client)return;
                     busy=false;commanding=false;failures=0;
+                    if(trusted)trustedSession=true;
+                    if(trusted)saved().edit().putString("target",target).putBoolean("auto",true).apply();
+                    else if(pin!=null&&save)android.widget.Toast.makeText(this,"本次已连接，电脑未保存配对",android.widget.Toast.LENGTH_LONG).show();
                     received=SystemClock.elapsedRealtime();
                     api=state.optInt("api");
                     version=state.optString("version");
@@ -166,11 +196,17 @@ public final class RemoteService extends Service {
                 main.post(()->{
                     if(seq!=sequence||bridge!=client)return;
                     busy=false;commanding=false;
+                    if(code==401&&trustedSession&&client.token!=null&&target.equals(savedHost())){
+                        // Desktop restarted. Only refresh the session, never resend the failed command.
+                        client.token=null;trustedSession=false;zones=new JSONArray();
+                        message="正在恢复连接…";publish();main.postDelayed(poll,350);return;
+                    }
                     if(pin!=null||code==401||code==403){
-                        disconnect(code==429?"尝试过多，请等一分钟":code==401?"配对码错误或已过期":"连接失败，请检查电脑地址和 Wi-Fi");
+                        if(code==401&&pin==null&&client.token==null&&target.equals(savedHost()))saved().edit().clear().apply();
+                        stop(code==429?"尝试过多，请等一分钟":code==401?"配对码错误或已过期":"连接失败，请检查电脑地址和 Wi-Fi");
                         return;
                     }
-                    if(++failures>=8){disconnect("与电脑失去连接，请重新配对");return;}
+                    if(++failures>=8){stop("暂时找不到电脑，请检查连接");return;}
                     zones=new JSONArray();
                     message=op==null?"连接中断，正在重试":"指令未确认，不会重复发送";
                     publish();
@@ -268,6 +304,11 @@ public final class RemoteService extends Service {
         if(listener!=null)listener.run();
     }
     void disconnect(String reason){
+        saved().edit().putBoolean("auto",false).apply();
+        stop(reason);
+    }
+    private void stop(String reason){
+        if(bridge!=null)bridge.close();
         sequence++;bridge=null;selected="";busy=false;commanding=false;failures=0;
         api=0;libraryStatus="";version="";preferred="";
         main.removeCallbacks(poll);
@@ -277,6 +318,7 @@ public final class RemoteService extends Service {
         stopSelf();
     }
     @Override public void onDestroy(){
+        if(bridge!=null)bridge.close();
         sequence++;bridge=null;
         main.removeCallbacksAndMessages(null);
         coverEpoch++;images.shutdownNow();worker.shutdownNow();

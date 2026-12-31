@@ -35,6 +35,22 @@ public final class BridgeTest {
         });
         for(String bad:new String[]{"localhost","8.8.8.8","127.0.0.1","10.1.1.1/redirect","10.0.0.1:80",
                 "10.0.0.001","10.0.0.256","172.15.0.1","172.32.1.1","169.254.1.1","10.0.0.1@host"})reject(bad);
+        final int[] frameCount={0};
+        Bridge radio=new Bridge("bt:00:11:22:33:44:55",new Bridge.Pipe(){
+            public byte[] transfer(String path,String body,java.util.Map<String,String> headers,int limit){
+                switch(frameCount[0]++){
+                    case 0:check(path.equals("/pair")&&headers.containsKey("X-Bedside-Key")&&headers.containsKey("X-Pair-Code"));break;
+                    case 1:check(path.equals("/challenge")&&headers.containsKey("X-Bedside-Id")&&!headers.containsKey("Authorization"));break;
+                    case 2:check(path.equals("/resume")&&headers.containsKey("X-Bedside-Signature"));break;
+                    case 3:check(path.equals("/state")&&body==null&&headers.containsKey("Authorization"));break;
+                    default:throw new AssertionError();
+                }
+                return new byte[0];
+            }
+            public void close(){check(frameCount[0]==4);}
+        });
+        radio.pair("123456","public");radio.auth("id",null);radio.auth("id","proof");
+        radio.token="0123456789abcdef";radio.state();radio.close();
         new Bridge("172.16.0.1");new Bridge("172.31.254.1");
         String fragment="aB_-0123456789012345678901234567";
         String link="http://10.1.2.3:17895/#"+fragment;
@@ -74,7 +90,9 @@ public final class BridgeTest {
         check(last.getRequestProperty("Accept").contains("image/jpeg"));
         b.thumbnail("0123456789abcdef",39);
         check(last.getURL().getPath().equals("/thumb/0123456789abcdef/39"));
-        try{b.thumbnail("0123456789abcdef",40);throw new AssertionError();}catch(IOException expected){}
+        b.thumbnail("0123456789abcdef",180);
+        check(last.getURL().getPath().endsWith("/180"));
+        try{b.thumbnail("0123456789abcdef",10000000);throw new AssertionError();}catch(IOException expected){}
         b.collection(null);
         check(last.getRequestMethod().equals("GET")&&last.getURL().getPath().equals("/collection"));
         b.collection("{\"op\":\"favorite\"}");

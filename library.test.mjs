@@ -1,15 +1,16 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { Library } from './library.mjs';
+import { Library,initial } from './library.mjs';
 
 const album={title:'Album',item_key:'private-album',hint:'list'};
 const track={title:'Track',item_key:'private-song',hint:'action_list'};
 const actions=['Play Now','Queue','Add Next','Delete','下一首播放','加入队列'].map((title,i)=>({
   title,item_key:'private-action-'+i,hint:'action'
 }));
-function setup(){
+function setup(version=''){
   const requests=[],responses=[];
   const library=new Library({
+    version,
     async request(route,body){
       requests.push({route,body});
       if(!responses.length)throw Error('unexpected call');
@@ -22,6 +23,29 @@ function setup(){
   };
   return {run,list,requests,responses};
 }
+
+test('initials group digits, Latin accents and Chinese names',()=>{
+  assert.deepEqual(['1989','The Beatles','Édith','陈奕迅','周杰伦','王菲',''].map(initial),['#','B','E','C','Z','W','#']);
+});
+test('continuous navigation keeps earlier and later items addressable until leaving the list',async()=>{
+  const {run,list,responses,requests}=setup('1.8 (build 795) stable');
+  list(Array(160).fill(album),0,181);
+  const home=await run('start',{category:'albums',continuous:true});
+  assert.equal(home.more,true);assert.equal(home.next,160);
+  await assert.rejects(run('more',{revision:home.revision,offset:0}));
+  await assert.rejects(run('more',{revision:'stale',offset:160}));
+  responses.push({items:Array(20).fill(album).concat(track),offset:160});
+  const tail=await run('more',{revision:home.revision,offset:160});
+  assert.equal(tail.revision,home.revision);assert.equal(tail.next,181);
+  assert.equal(tail.rows.at(-1).index,180);assert.equal(tail.more,false);
+  await assert.rejects(run('more',{revision:home.revision,offset:160}));
+  await assert.rejects(run('open',{revision:home.revision,index:181}));
+  list(actions,1);
+  const next=await run('open',{revision:home.revision,index:180,continuous:true});
+  assert.equal(requests.at(-2).body.item_key,'private-song');
+  assert.notEqual(next.revision,home.revision);
+  await assert.rejects(run('open',{revision:home.revision,index:0}));
+});
 
 test('thumbnail access is limited to navigable items on the active page',async()=>{
   const lib=new Library({});
@@ -86,6 +110,32 @@ test('search uses only a non-password Roon prompt and trims input',async()=>{
   list([{item_key:'secret',input_prompt:{is_password:true}}]);
   await assert.rejects(run('start',{category:'search',query:'x'}));
   assert.equal(requests.length,6);
+});
+
+test('Roon 1.8 accepts the query at the search root without an input prompt',async()=>{
+  const {run,list,requests}=setup('1.8 (build 795) stable');
+  list([album]);
+  const page=await run('start',{category:'search',query:'  远山  '});
+  assert.equal(requests.length,2);
+  assert.equal(requests[0].body.input,'远山');
+  assert.equal(requests[0].body.pop_all,true);
+  assert.equal(page.rows[0].title,album.title);
+});
+
+test('1.8 can return the parent list on enqueue, never retry or accept an unrelated list',async()=>{
+  for(const level of [0,1,2,undefined]){
+    const {run,list,responses,requests}=setup('1.8 (build 795) stable');
+    list([track]);
+    const root=await run('start',{category:'albums'});
+    list(actions,1);
+    const {revision}=await run('open',{revision:root.revision,index:0});
+    responses.push({action:'list',list:{level,count:1}});
+    const submit=()=>run('enqueue',{revision,index:2,position:'next'});
+    if(level===0)assert.deepEqual(await submit(),{added:'next'});
+    else await assert.rejects(submit());
+    await assert.rejects(submit());
+    assert.equal(requests.length,5);
+  }
 });
 
 test('rejects unsupported roots, empty input, unsafe items and fabricated indices',async()=>{

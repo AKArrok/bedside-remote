@@ -10,8 +10,19 @@ import java.util.Arrays;
 final class Bridge {
     final String base;
     volatile String token;
+    interface Pipe {
+        byte[] transfer(String path, String body, java.util.Map<String,String> headers, int limit) throws IOException;
+        void close();
+    }
+    final Pipe pipe;
+    Bridge(String address,Pipe pipe){
+        if(!address.matches("bt:([A-F0-9]{2}:){5}[A-F0-9]{2}")||pipe==null)throw new IllegalArgumentException();
+        base=address;this.pipe=pipe;
+    }
+    void close(){if(pipe!=null)pipe.close();}
 
     Bridge(String address) {
+        pipe=null;
         String ip = address.trim();
         String[] parts = ip.split("\\.", -1);
         if (parts.length != 4) throw new IllegalArgumentException();
@@ -45,17 +56,30 @@ final class Bridge {
         return exchange("/pair",pin,"");
     }
 
+    String pair(String pin,String key) throws IOException {
+        if(key==null)return pair(pin);
+        if(!pin.matches("[0-9]{6}"))throw new IllegalArgumentException();
+        return new String(fetch("/pair",pin,"",false,java.util.Collections.singletonMap("X-Bedside-Key",key)),StandardCharsets.UTF_8);
+    }
+    String auth(String id,String signature) throws IOException {
+        java.util.Map<String,String> h=new java.util.HashMap<>();
+        h.put("X-Bedside-Id",id);
+        if(signature!=null)h.put("X-Bedside-Signature",signature);
+        return new String(fetch(signature==null?"/challenge":"/resume",null,"",false,h),StandardCharsets.UTF_8);
+    }
+
     String state() throws IOException { return exchange("/state",null,null); }
 
     String command(String json) throws IOException { return exchange("/command",null,json); }
 
     String library(String json) throws IOException { return exchange("/library",null,json); }
+    String lyrics(String json) throws IOException {return exchange("/lyrics",null,json);}
     String collection(String json) throws IOException { return exchange("/collection",null,json); }
     String queue(String zone) throws IOException { return exchange("/queue/"+segment(zone),null,null); }
     String signal(String zone) throws IOException { return exchange("/signal/"+segment(zone),null,null); }
     byte[] cover(String key) throws IOException { return fetch("/art/"+segment(key),null,null,true); }
     byte[] thumbnail(String revision,int index) throws IOException {
-        if(!revision.matches("[A-Za-z0-9_-]{16}")||index<0||index>=40)throw new IOException();
+        if(!revision.matches("[A-Za-z0-9_-]{16}")||index<0||index>9999999)throw new IOException();
         return fetch("/thumb/"+revision+"/"+index,null,null,true);
     }
 
@@ -70,19 +94,25 @@ final class Bridge {
     }
 
     private byte[] fetch(String path,String pin,String body,boolean image) throws IOException {
+        return fetch(path,pin,body,image,java.util.Collections.emptyMap());
+    }
+    private byte[] fetch(String path,String pin,String body,boolean image,java.util.Map<String,String> extra) throws IOException {
+        java.util.Map<String,String> headers=new java.util.HashMap<>(extra);
+        if(pin!=null)headers.put("X-Pair-Code",pin);
+        else if(!headers.containsKey("X-Bedside-Id")){
+            if(token==null||!token.matches("[A-Za-z0-9_-]{16,128}"))throw new Failure(401);
+            headers.put("Authorization","Bearer "+token);
+        }
+        if(pipe!=null)return pipe.transfer(path,body,headers,(image?4:1)*1024*1024);
         HttpURLConnection c=(HttpURLConnection)new URL(base+path).openConnection(Proxy.NO_PROXY);
         try {
             c.setUseCaches(false);
             c.setInstanceFollowRedirects(false);
             c.setRequestProperty("X-Bedside-Client","android");
             c.setConnectTimeout(3500);
-            c.setReadTimeout(path.equals("/library")?19000:6500);
+            c.setReadTimeout((path.equals("/library")||path.equals("/lyrics"))?19000:6500);
             c.setRequestProperty("Accept",image?"image/jpeg,image/png":"application/json");
-            if (pin!=null) c.setRequestProperty("X-Pair-Code",pin);
-            else {
-                if (token==null || !token.matches("[A-Za-z0-9_-]{16,128}")) throw new Failure(401);
-                c.setRequestProperty("Authorization","Bearer "+token);
-            }
+            for(java.util.Map.Entry<String,String> h:headers.entrySet())c.setRequestProperty(h.getKey(),h.getValue());
             if (body!=null) {
                 byte[] payload=body.getBytes(StandardCharsets.UTF_8);
                 c.setRequestMethod("POST");

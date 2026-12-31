@@ -54,6 +54,9 @@ final class Icon extends View {
                 line(c,10,1,13,4,10,7);c.restore();
                 p.setTextSize(9);p.setStyle(Paint.Style.FILL);p.setTextAlign(Paint.Align.CENTER);
                 p.setTypeface(Typeface.DEFAULT_BOLD);c.drawText("10",12,16.5f,p);break;
+            case "lyrics":
+                c.drawRoundRect(3,4,21,18,4,4,p);
+                line(c,8,18,6,21);line(c,7,9,17,9);line(c,7,13,13,13);break;
             case "mark":
                 p.setStrokeWidth(2.7f);
                 for(int i=0;i<5;i++){int h=new int[]{3,7,10,5,2}[i];line(c,2+5*i,12-h,2+5*i,12+h);}break;

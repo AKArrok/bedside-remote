@@ -1,6 +1,22 @@
 @echo off
+setlocal
 chcp 65001 >nul
 cd /d "%~dp0"
+if /i "%~1"=="manual" goto manual
+where.exe node.exe >nul 2>nul || goto node_missing
+where.exe pythonw.exe >nul 2>nul || goto python_missing
+python.exe -c "import tkinter, sys; sys.exit(sys.version_info < (3,9))" >nul 2>nul || goto python_missing
+start "" pythonw.exe "%~dp0Bedside.pyw" --auto
+exit /b
+:node_missing
+echo Please install Node.js 22.16 or newer, then open Start.cmd again.
+pause
+exit /b 1
+:python_missing
+echo Please install Python 3.9+ with Tcl/Tk, or run Start.cmd manual.
+pause
+exit /b 1
+:manual
 echo Bedside Remote
 echo Only select a trusted private Wi-Fi network. HTTP is unencrypted.
 echo Enter 0 to use this PC only.

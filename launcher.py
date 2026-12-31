@@ -61,7 +61,8 @@ def remember(card, phone, path=SETTINGS):
 
 
 def start_roon():
-    app = Path(os.environ['LOCALAPPDATA']) / 'Roon/Application/Roon.exe'
+    folder = os.environ.get('BEDSIDE_ROON_DIR')
+    app = (Path(folder) if folder else Path(os.environ['LOCALAPPDATA']) / 'Roon/Application') / 'Roon.exe'
     if app.is_file():
         subprocess.Popen([str(app)], cwd=app.parent)
 

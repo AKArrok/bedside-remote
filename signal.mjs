@@ -1,5 +1,5 @@
 import {openSync,readSync,closeSync,fstatSync} from 'node:fs';
-import {join} from 'node:path';
+import {roonLogPath} from './roon.mjs';
 
 // Roon 1.8 logs the path by device, with no stable track id. It is a
 // timestamped device record, never a guarantee about the current track.
@@ -60,7 +60,7 @@ export function latestPath(text,zones,id){
 export function readSignal(zones,id){
   let fd;
   try{
-    fd=openSync(join(process.env.LOCALAPPDATA,'Roon','Logs','Roon_log.txt'),'r');
+    fd=openSync(roonLogPath(),'r');
     const size=fstatSync(fd).size;
     const buffer=Buffer.alloc(Math.min(size,3*1024*1024));
     const bytes=readSync(fd,buffer,0,buffer.length,size-buffer.length);

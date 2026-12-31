@@ -1,5 +1,5 @@
-import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
-import { join } from 'node:path';
+import { existsSync, readFileSync, writeFileSync, mkdirSync } from 'node:fs';
+import { basename, dirname, join } from 'node:path';
 import { createHash } from 'node:crypto';
 
 const registry = 'com.roonlabs.registry:1/';
@@ -36,9 +36,18 @@ export function capabilities(z) {
     shuffle:typeof z.settings?.shuffle==='boolean'?z.settings.shuffle:null
   };
 }
+export function roonLogPath(env=process.env) {
+  const app=env.BEDSIDE_ROON_DIR;
+  if(app){
+    const root=basename(app).toLowerCase()==='application'?dirname(app):app;
+    const log=join(root,'Logs','Roon_log.txt');
+    if(existsSync(log))return log;
+  }
+  return join(env.LOCALAPPDATA,'Roon','Logs','Roon_log.txt');
+}
 export function portFromLog() {
   try {
-    const log = readFileSync(join(process.env.LOCALAPPDATA,'Roon','Logs','Roon_log.txt'),'utf8');
+    const log = readFileSync(roonLogPath(),'utf8');
     return Number([...log.matchAll(/\[broker\/distributed\] HTTP server listening on port (\d+)/g)].at(-1)?.[1]) || 9100;
   } catch { return 9100; }
 }

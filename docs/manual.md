@@ -13,17 +13,27 @@ Bedside 的适配目标是 Windows 本机运行的 **Roon 1.8（Build 795，Stab
 | 构建号不是 795、其他发布通道或 Roon 2.x | 尚未验证。无法保证连接、授权、浏览曲库或播放控制可用。 |
 | Core 在 NAS、另一台电脑或其他设备 | 超出当前适配范围。Bedside 通过本机日志和回环地址连接 Core。 |
 
-**容易看错的地方**　Windows 文件属性中的版本可能与 Roon 界面不同。`0.11.3` 和 `0.11.1` 分别是 Bedside 电脑端和安卓端的发布版本，判断兼容性请看 Roon Core 的版本。具体功能的测试情况见[验证记录](verification.md)。
+**容易看错的地方**　Windows 文件属性中的版本可能与 Roon 界面不同。`0.11.4` 和 `0.11.1` 分别是 Bedside 电脑端和安卓端的发布版本，判断兼容性请看 Roon Core 的版本。具体功能的测试情况见[验证记录](verification.md)。
+
+### 选择 Roon 安装目录
+
+Windows 单文件版先检查当前用户的默认安装。0.11.4 起，如果默认位置和上次记住的位置都找不到 `Roon.exe`，会在解压前显示这个窗口。
+
+![选择 Roon 安装目录](images/choose-roon.png)
+
+1. 点击「浏览」或粘贴本机文件夹路径。若程序位于 `D:\音乐软件\Roon\Application\Roon.exe`，选 `D:\音乐软件\Roon` 或 `D:\音乐软件\Roon\Application` 均可。不要选择音乐文件或曲库目录。
+2. 点击「检查版本」。选错目录可直接重选。检查通过后才会记住路径并继续启动。下次会自动复用，位置失效时可重新选择。
+3. 如果想更换仍然有效的自定义目录，先退出 Bedside，再将 `%LOCALAPPDATA%\Bedside\data\roon-directory.txt` 改名。默认位置仍有 Roon 时优先使用默认安装。
 
 ### 为什么 EXE 提示已取消安装
 
-GitHub 可以直接下载文件。Windows 单文件版从 0.11.3 开始，在首次解压和之后的每次启动前检查当前用户默认位置的桌面版 Roon。检查通过才继续。版本不符、未安装、文件缺失或无法读取时，程序会提示并停止，不会修改原有配置或请求防火墙权限。
+自定义目录和默认目录使用相同的版本检查。找到程序但版本不匹配、安装不完整或无法读取版本时会停止。请核对安装目录中的 `Roon.exe`、`VERSION` 和当前 Core 的版本。取消选择或版本不符时不会解压、申请临时放行或覆盖原设置。
 
-若界面显示的版本正确却仍有提示，请确认 Bedside 和桌面版 Roon 使用同一个 Windows 账户，安装位于默认目录，且程序文件完整。单独的 Roon Server、自定义路径及远端 Core 不在本次检测范围内。旧版 EXE、源码脚本和 Android APK 不做这项本机检查。[检查细节](../windows/README.md#启动前检查)
+单独安装的 Roon Server 和远端 Core 不在适配范围内。检查在 Windows EXE 中执行，GitHub 下载本身不受影响。源码脚本和 Android APK 不执行这项检查。[检查细节](../windows/README.md#启动前检查)
 
 ## 环境
 
-**推荐使用 [Windows 单文件版](https://github.com/AKArrok/bedside-remote/releases/download/v0.11.3/Bedside-Windows-x64-0.11.3.exe)**。适用于 Windows 10/11 x64。预先安装并在本机运行 Roon。Node.js、Python、Tk、二维码和本地歌词组件已内置。手机和电脑需在同一可信局域网内互访。首次运行会在当前账户下解压约 111 MiB 文件，此后不会重复安装依赖。
+**推荐使用 [Windows 单文件版](https://github.com/AKArrok/bedside-remote/releases/download/v0.11.4/Bedside-Windows-x64-0.11.4.exe)**。适用于 Windows 10/11 x64。预先安装并在本机运行 Roon。Node.js、Python、Tk、二维码和本地歌词组件已内置。手机和电脑需在同一可信局域网内互访。首次运行会在当前账户下解压约 111 MiB 文件，此后不会重复安装依赖。
 
 只有旧版 ZIP 或源码启动需要另装 Node.js 22.16+、Python 3.9+ 和 Tk。两种模式都使用 Windows PowerShell。若组织策略不允许脚本运行，请联系管理员。
 
@@ -41,7 +51,7 @@ Windows 会请求管理员确认，临时规则仅针对所选专用网卡、电
 
 ### 安卓连接方式
 
-- **蓝牙直连（实验）**　需开启经典蓝牙。源码模式推荐 Python 3.13 和 Tk。在手机和电脑的系统设置中完成蓝牙配对。退出其他 Bedside 服务后，在 EXE 所在文件夹执行 `.\Bedside-Windows-x64-0.11.3.exe --bluetooth`，源码版可双击 `Bluetooth.cmd`。安卓点「蓝牙直连」，允许附近设备，选择电脑，输入窗口显示的六位码。只传控制和展示数据，音频仍由 Roon 输出。蓝牙模式仅监听本机回环地址，不能同时从 Wi-Fi 连接。关闭配对窗口即可停止服务。电脑端注册与本地转发已验证，实体手机无线传输仍待验证。
+- **蓝牙直连（实验）**　需开启经典蓝牙。源码模式推荐 Python 3.13 和 Tk。在手机和电脑的系统设置中完成蓝牙配对。退出其他 Bedside 服务后，在 EXE 所在文件夹执行 `.\Bedside-Windows-x64-0.11.4.exe --bluetooth`，源码版可双击 `Bluetooth.cmd`。安卓点「蓝牙直连」，允许附近设备，选择电脑，输入窗口显示的六位码。只传控制和展示数据，音频仍由 Roon 输出。蓝牙模式仅监听本机回环地址，不能同时从 Wi-Fi 连接。关闭配对窗口即可停止服务。电脑端注册与本地转发已验证，实体手机无线传输仍待验证。
 - **自动重连**　首次通过六位码连接时勾选「记住这台电脑」。电脑保存 Android 公钥，私钥留在 Android Keystore。重启遥控服务或安卓进程后重新验证，不保存 PIN 或临时会话令牌。Wi-Fi 需要原 IP 地址，蓝牙需要原配对设备。应用只自动恢复最后一个已记住的目标，不自动播放。主动断开会暂停自动恢复，可点「重新连接上次的电脑」。要移除手机端记录，在播放详情选择「忘记电脑」，或长按重新连接按钮。在源码版停止服务后运行 `node server.mjs --forget-devices` 可撤销常规服务记住的全部设备。局域网仍是明文 HTTP，务必只在可信网络配对、使用。
 - **开发用模拟器（源码版）**　双击 `Emulator.cmd`，官方 Android Emulator 使用地址 `10.0.2.2`。仅监听电脑回环地址，设备信任和收藏记录隔离在授权目录下的 emulator 文件夹。播放、队列和播放模式仍会直接影响真实 Roon。
 

@@ -1,5 +1,6 @@
 using System;
 using System.Diagnostics;
+using System.Drawing;
 using System.IO;
 using System.IO.Compression;
 using System.Reflection;
@@ -9,17 +10,105 @@ using System.Windows.Forms;
 
 [assembly: AssemblyTitle("Bedside Remote")]
 [assembly: AssemblyProduct("Bedside Remote")]
-[assembly: AssemblyVersion("0.11.3.0")]
+[assembly: AssemblyVersion("0.11.4.0")]
 
 internal static class Bedside {
     private const string Expected = "1.8 (build 795) stable";
     private const string BuildId = "100800795";
 
+    internal static string ApplicationFolder(string selected) {
+        if (String.IsNullOrWhiteSpace(selected)) return null;
+        selected = selected.Trim().Trim('"');
+        if (!Regex.IsMatch(selected, @"^[A-Za-z]:[\\/]")) return null;
+        try {
+            var folder = Path.GetFullPath(selected);
+            if (new DriveInfo(Path.GetPathRoot(folder)).DriveType == DriveType.Network) return null;
+            if (File.Exists(Path.Combine(folder, "Roon.exe"))) return folder;
+            var application = Path.Combine(folder, "Application");
+            return File.Exists(Path.Combine(application, "Roon.exe")) ? application : null;
+        } catch (ArgumentException) { return null; }
+        catch (NotSupportedException) { return null; }
+        catch (IOException) { return null; }
+        catch (UnauthorizedAccessException) { return null; }
+    }
+
+    internal static string FindRoon(string localData, string savedPath) {
+        var folder = Path.Combine(localData, @"Roon\Application");
+        if (File.Exists(Path.Combine(folder, "Roon.exe"))) return folder;
+        try {
+            var saved = new FileInfo(savedPath);
+            if (saved.Exists && saved.Length <= 4096)
+                return ApplicationFolder(File.ReadAllText(savedPath));
+        } catch (IOException) { }
+        catch (UnauthorizedAccessException) { }
+        return null;
+    }
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    private static extern bool SetProcessDPIAware();
+
+    private static string ChooseRoon() {
+        SetProcessDPIAware();
+        var surface = Color.FromArgb(45, 41, 40);
+        var peach = Color.FromArgb(255, 194, 146);
+        using (var form = new Form()) {
+            form.SuspendLayout();
+            form.Text = "Bedside · 选择 Roon 安装目录";
+            form.BackColor = Color.FromArgb(20, 18, 18);
+            form.ForeColor = Color.WhiteSmoke;
+            form.Font = new Font("Microsoft YaHei UI", 10);
+            form.FormBorderStyle = FormBorderStyle.FixedDialog;
+            form.StartPosition = FormStartPosition.CenterScreen;
+            form.MaximizeBox = form.MinimizeBox = false;
+            form.AutoScaleMode = AutoScaleMode.Dpi;
+            form.AutoScaleDimensions = new SizeF(96, 96);
+            form.ClientSize = new Size(490, 205);
+            var title = new Label { Text = "选择 Roon 安装目录", AutoSize = true, Left = 22, Top = 19,
+                                    Font = new Font(form.Font.FontFamily, 15, FontStyle.Bold) };
+            var hint = new Label { Text = "默认位置未找到 Roon。请选择 Roon 或 Application 文件夹。",
+                                   Left = 23, Top = 58, AutoSize = true, ForeColor = Color.Silver };
+            var path = new TextBox { Left = 26, Top = 92, Width = 348, BackColor = surface,
+                                     ForeColor = Color.White, BorderStyle = BorderStyle.FixedSingle };
+            var browse = new Button { Text = "浏览…", Left = 383, Top = 89, Width = 80, Height = 31 };
+            var cancel = new Button { Text = "取消", Left = 257, Top = 143, Width = 88, Height = 38,
+                                      DialogResult = DialogResult.Cancel };
+            var accept = new Button { Text = "检查版本", Left = 357, Top = 143, Width = 106, Height = 38 };
+            foreach (var button in new [] {browse, cancel, accept}) {
+                button.FlatStyle = FlatStyle.Flat;
+                button.FlatAppearance.BorderSize = 0;
+                button.BackColor = button == accept ? peach : surface;
+            }
+            accept.ForeColor = form.BackColor;
+            form.Controls.AddRange(new Control[] {title, hint, path, browse, cancel, accept});
+            form.CancelButton = cancel;
+            form.AcceptButton = accept;
+            browse.Click += delegate {
+                using (var dialog = new FolderBrowserDialog()) {
+                    dialog.Description = "选择 Roon 或包含 Roon.exe 的 Application 文件夹";
+                    dialog.ShowNewFolderButton = false;
+                    if (dialog.ShowDialog(form) == DialogResult.OK) path.Text = dialog.SelectedPath;
+                }
+            };
+            string selected = null;
+            accept.Click += delegate {
+                selected = ApplicationFolder(path.Text);
+                if (selected != null) form.DialogResult = DialogResult.OK;
+                else {
+                    hint.ForeColor = peach;
+                    hint.Text = "此处未找到 Roon.exe，请重新选择本机的 Roon 安装目录。";
+                    path.Focus();
+                    path.SelectAll();
+                }
+            };
+            form.ResumeLayout();
+            return form.ShowDialog() == DialogResult.OK ? selected : null;
+        }
+    }
+
     // The Windows launcher reports 1.0.0.0. VERSION selects the active Roon build.
-    internal static string RoonProblem(string localData) {
-        string folder = Path.Combine(localData, @"Roon\Application");
+    internal static string RoonProblem(string folder) {
         if (!File.Exists(Path.Combine(folder, "Roon.exe")))
-            return "未在当前 Windows 用户的默认位置找到 Roon。";
+            return "未找到 Roon.exe，请检查安装位置。";
         const string unreadable = "无法确认 Roon 版本。请检查安装是否完整。";
         try {
             var file = new FileInfo(Path.Combine(folder, "VERSION"));
@@ -71,14 +160,27 @@ internal static class Bedside {
     internal static int Launch(string localData, string[] args) {
         bool check = args.Length == 1 && args[0] == "--check";
         try {
-            string problem = RoonProblem(localData);
+            var home = Path.Combine(localData, "Bedside");
+            var data = Path.Combine(home, "data");
+            var savedPath = Path.Combine(data, "roon-directory.txt");
+            var folder = FindRoon(localData, savedPath);
+            bool choosing = folder == null;
+            if (choosing) {
+                if (check) return 2;
+                folder = ChooseRoon();
+                if (folder == null) return 2;
+            }
+            string problem = RoonProblem(folder);
             if (problem != null) {
                 if (!check) MessageBox.Show(problem + "\n\n需要 Windows 本机 Roon " + Expected +
                     "。\n请在 Roon 的「设置 → 关于」中核对 Core 版本。\n\n已取消本次安装或启动，原有数据保持不变。",
                     "Bedside · Roon 版本检查", MessageBoxButtons.OK, MessageBoxIcon.Warning);
                 return 2;
             }
-            var home = Path.Combine(localData, "Bedside");
+            if (choosing) {
+                Directory.CreateDirectory(data);
+                File.WriteAllText(savedPath, folder);
+            }
             var app = Install(home);
             var python = Path.Combine(app, "python");
             var cmd = new ProcessStartInfo(Path.Combine(python, "pythonw.exe"));
@@ -90,7 +192,8 @@ internal static class Bedside {
             foreach (string name in new [] {"NODE_OPTIONS","NODE_PATH","PYTHONPATH","PYTHONHOME"})
                 env.Remove(name);
             env["BEDSIDE_PYTHON"] = Path.Combine(python, "python.exe");
-            env["BEDSIDE_DATA_DIR"] = Path.Combine(home, "data");
+            env["BEDSIDE_DATA_DIR"] = data;
+            env["BEDSIDE_ROON_DIR"] = folder;
             env["TCL_LIBRARY"] = Path.Combine(python, @"tcl\tcl8.6");
             env["TK_LIBRARY"] = Path.Combine(python, @"tcl\tk8.6");
             using (var child = Process.Start(cmd)) {

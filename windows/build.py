@@ -91,12 +91,12 @@ def main():
     bundle(target,args.python,args.packages)
     (BUILD/'id.txt').write_text(hashlib.sha256(target.read_bytes()).hexdigest()[:20],encoding='ascii')
     compiler = Path(os.environ['SystemRoot'])/'Microsoft.NET/Framework64/v4.0.30319/csc.exe'
-    exe = 'Bedside-Windows-x64-0.11.3.exe'
-    subprocess.run([str(compiler),'/nologo','/codepage:65001','/main:VersionTest',
+    exe = 'Bedside-Windows-x64-0.11.4.exe'
+    subprocess.run([str(compiler),'/nologo','/codepage:65001','/main:VersionTest','/r:System.Drawing.dll',
                     '/r:System.Windows.Forms.dll','/r:System.IO.Compression.dll','/r:System.IO.Compression.FileSystem.dll',
                     '/out:VersionTest.exe',str(HERE/'Bedside.cs'),str(HERE/'VersionTest.cs')],cwd=BUILD,check=True)
     subprocess.run([str(BUILD/'VersionTest.exe')],cwd=BUILD,check=True)
-    subprocess.run([str(compiler),'/nologo','/target:winexe','/platform:x64','/optimize+','/codepage:65001',
+    subprocess.run([str(compiler),'/nologo','/target:winexe','/platform:x64','/optimize+','/codepage:65001','/r:System.Drawing.dll',
                     '/r:System.Windows.Forms.dll','/r:System.IO.Compression.dll','/r:System.IO.Compression.FileSystem.dll',
                     '/win32icon:bedside.ico','/resource:bundle.zip,bundle','/resource:id.txt,id',
                     '/out:'+exe,str(HERE/'Bedside.cs')],cwd=BUILD,check=True)

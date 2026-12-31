@@ -1,7 +1,23 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { SleepTimers } from './sleep.mjs';
-import { Remote,capabilities } from './roon.mjs';
+import { Remote,capabilities,roonLogPath } from './roon.mjs';
+import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs';
+import { join } from 'node:path';
+import { tmpdir } from 'node:os';
+
+test('custom installation locates its Logs, falling back to the current user',t=>{
+  const root=mkdtempSync(join(tmpdir(),'bedside-logs-'));
+  t.after(()=>rmSync(root,{recursive:true,force:true}));
+  const install=join(root,'音乐 软件');
+  const env={LOCALAPPDATA:root,BEDSIDE_ROON_DIR:join(install,'Application')};
+  assert.equal(roonLogPath(env),join(root,'Roon','Logs','Roon_log.txt'));
+  const log=join(install,'Logs','Roon_log.txt');
+  mkdirSync(join(install,'Logs'),{recursive:true});
+  writeFileSync(log,'');
+  assert.equal(roonLogPath(env),log);
+  assert.equal(roonLogPath({...env,BEDSIDE_ROON_DIR:install}),log);
+});
 
 // Keep the transport in memory. No local player or saved credentials are used.
 function fixture() {

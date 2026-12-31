@@ -29,7 +29,7 @@ internal static class VersionTest {
             File.WriteAllText(Path.Combine(folder, @"100800795\RoonApp.dll"), "");
             foreach (string text in new [] {Supported, Supported.ToUpperInvariant().Replace("\r\n","\n")+"\n"}) {
                 File.WriteAllText(marker, text);
-                if (Bedside.RoonProblem(root) != null) throw new Exception("Supported version rejected");
+                if (Bedside.RoonProblem(folder) != null) throw new Exception("Supported version rejected");
             }
             Console.WriteLine("PASS supported build, CRLF and LF");
             foreach (var item in new [] {
@@ -51,6 +51,31 @@ internal static class VersionTest {
             if (Bedside.Launch(root, new [] {"--check"}) != 2 || File.ReadAllText(saved) != "keep"
                 || Directory.Exists(Path.Combine(root, @"Bedside\app"))) throw new Exception("Modified existing data");
             Console.WriteLine("PASS previously saved settings");
+            string alternate = Path.Combine(root, "音乐 软件", "Roon");
+            string custom = Path.Combine(alternate, "Application");
+            Directory.CreateDirectory(Path.Combine(custom, "100800795"));
+            File.WriteAllText(Path.Combine(custom, "Roon.exe"), "");
+            File.WriteAllText(Path.Combine(custom, "VERSION"), Supported);
+            File.WriteAllText(Path.Combine(custom, @"100800795\RoonApp.dll"), "");
+            string config = Path.Combine(root, @"Bedside\data\roon-directory.txt");
+            if (Bedside.ApplicationFolder(alternate) != custom ||
+                Bedside.ApplicationFolder("\"" + custom + "\"") != custom ||
+                Bedside.ApplicationFolder(root) != null || Bedside.ApplicationFolder("") != null ||
+                Bedside.ApplicationFolder(@"\\server\share") != null)
+                throw new Exception("Custom folder resolution failed");
+            File.WriteAllText(config, custom);
+            if (Bedside.FindRoon(root,config) != folder)
+                throw new Exception("Existing default was overridden");
+            string otherUser = Path.Combine(root, "new-user");
+            if (Bedside.FindRoon(otherUser,config) != custom || Bedside.RoonProblem(custom) != null)
+                throw new Exception("Saved build not selected");
+            File.WriteAllText(Path.Combine(custom,"VERSION"), Supported.Replace("795","796"));
+            if (Bedside.RoonProblem(Bedside.FindRoon(otherUser,config)) == null)
+                throw new Exception("Saved build not rechecked");
+            File.WriteAllText(config, Path.Combine(root, "missing"));
+            if (Bedside.FindRoon(otherUser,config) != null)
+                throw new Exception("Missing stored folder accepted");
+            Console.WriteLine("PASS custom path, saved path, stale path, default priority, version recheck");
         } finally { Directory.Delete(root, true); }
     }
 }

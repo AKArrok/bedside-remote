@@ -1,10 +1,20 @@
 import tempfile
 import unittest
 from pathlib import Path
-from launcher import accepts, remember, saved_pair
+from unittest.mock import patch
+from launcher import accepts, remember, saved_pair, start_roon
 
 
 class StartupTest(unittest.TestCase):
+    def test_custom_launcher(self):
+        folder = self.path.parent / '音乐 软件' / 'Application'
+        folder.mkdir(parents=True)
+        app = folder / 'Roon.exe'
+        app.touch()
+        with patch.dict('os.environ', BEDSIDE_ROON_DIR=str(folder)), patch('launcher.subprocess.Popen') as launch:
+            start_roon()
+            launch.assert_called_once_with([str(app)], cwd=folder)
+
     def setUp(self):
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)

@@ -2,15 +2,17 @@
 
 > **适用版本**　Windows 本机的 **Roon 1.8（Build 795，Stable）**。下载或配对前，在 Roon「设置 → 关于」中核对 Core 的构建号。其他版本兼容性未确认。[查看判断方法](../docs/manual.md#检查-roon-版本)
 
-[下载 EXE](https://github.com/AKArrok/bedside-remote/releases/download/v0.11.3/Bedside-Windows-x64-0.11.3.exe) · [使用和迁移](../docs/manual.md) · [内置组件与许可](THIRD-PARTY.md)
+[下载 EXE](https://github.com/AKArrok/bedside-remote/releases/download/v0.11.4/Bedside-Windows-x64-0.11.4.exe) · [使用和迁移](../docs/manual.md) · [内置组件与许可](THIRD-PARTY.md)
 
 Windows 10/11 x64 上双击 EXE 即可。Roon 由用户自行安装并授权。单文件版使用系统自带的 .NET Framework 和 Windows PowerShell，不修改系统 PATH，不注册开机自启。
 
 ## 启动前检查
 
-从 0.11.3 起，EXE 每次启动都先检查当前用户默认目录下的 Roon。它读取 `%LOCALAPPDATA%\Roon\Application\VERSION`，核对构建编号 `100800795`、显示版本 `1.8 (build 795) stable` 和发布通道 `stable`，并检查启动程序及对应的 `RoonApp.dll`。无需预先打开 Roon。检查只在本机进行，不读取曲库或上传版本信息。
+EXE 每次先查找 `%LOCALAPPDATA%\Roon\Application\Roon.exe`。若找不到，读取上次验证成功的本机路径。两处均未找到时，普通启动会弹出[目录选择窗口](../docs/manual.md#选择-roon-安装目录)，可浏览或粘贴路径。支持 Roon 根目录和直接包含 `Roon.exe` 的目录。仅支持本机安装，不接受网络共享路径。
 
-未找到安装、文件不完整或版本不符时，普通启动会提示并退出。此时不解压、不启动服务、不请求防火墙权限，已有设置保持原样。此检查针对默认位置的桌面版 Roon，无法验证当前连接的远端 Core。单独安装的 Roon Server 和自定义安装位置不在当前适配范围内。请勿修改 VERSION 来跳过检查。
+找到程序后，读取同目录的 `VERSION`，核对构建编号 `100800795`、显示版本 `1.8 (build 795) stable` 和发布通道 `stable`，再检查对应的 `RoonApp.dll`。默认安装版本不匹配时直接停止，不会改用其他位置。取消或检查失败时，不解压、不启动服务、不申请防火墙权限。
+
+检查通过的自定义目录保存在 `%LOCALAPPDATA%\Bedside\data\roon-directory.txt`，启动器会使用此目录启动 Roon。读取端口和信号路径时先查所选 Roon 根目录的 `Logs`，缺少日志时回到当前用户的默认日志路径。每次启动都会重新验证。仅检查本机桌面版安装，不验证独立 Roon Server 或远端 Core。
 
 ## 运行方式
 
@@ -18,7 +20,7 @@ Windows 10/11 x64 上双击 EXE 即可。Roon 由用户自行安装并授权。�
 | --- | --- |
 | 无 | 初次设置或恢复上次的专用网络，显示配对窗口 |
 | `--bluetooth` | 通过已配对的经典蓝牙设备直连，实验功能 |
-| `--check` | 离线检查内置 Python、Tk、Node、二维码和歌词依赖，不连接 Roon。静默模式下通过返回 0，Roon 版本检查失败返回 2 |
+| `--check` | 离线检查内置 Python、Tk、Node、二维码和歌词依赖，不连接 Roon。静默模式不弹出目录选择框，验证通过返回 0，Roon 版本检查失败返回 2 |
 
 运行文件按内容摘要分目录缓存。解压先写入独立目录，完整解压后才启用新版本。用户配置存放于单独的 data 目录，程序退出不会清除。Windows EXE 未使用 Authenticode 签名。
 
@@ -36,7 +38,7 @@ New-Item -ItemType Directory -Force -Path $packages | Out-Null
 curl.exe -fL https://nodejs.org/dist/v22.24.0/node-v22.24.0-win-x64.zip -o "$packages/node-v22.24.0-win-x64.zip"
 python -m pip download --only-binary=:all: --no-deps --dest $packages mutagen==1.48.1
 python windows/build.py --python $runtime --packages $packages
-$exe = (Get-Item windows/build/Bedside-Windows-x64-0.11.3.exe).FullName
+$exe = (Get-Item windows/build/Bedside-Windows-x64-0.11.4.exe).FullName
 (Start-Process -FilePath $exe -ArgumentList '--check' -Wait -PassThru).ExitCode
 Get-FileHash $exe -Algorithm SHA256
 ```

@@ -78,7 +78,6 @@ final class Panels {
         Button saved=small(tools,"我的音乐",this::openCollection);
         if(a.remote.api>=7)line(body,"歌词","优先使用 Roon 歌词，缺失时查找本机和 LRCLIB",this::openLyrics);
         if(a.remote.api>=5)line(body,"信号路径","查看音频规格与处理步骤",this::openSignal);
-        line(body,screen.large()?"退出床头大按键":"床头大按键","放大切歌区域，收起随机和循环",()->{screen.large(!screen.large());close();});
         a.detailUpdate(line(body,"检查更新","",()->a.checkUpdate(true)));
         if(!a.remote.savedHost().isEmpty())line(body,"忘记电脑","移除此手机的配对并断开遥控",()->a.confirmForget());
         line(body,"断开遥控","电脑继续播放，再次打开可手动重连",()->{close();a.remote.disconnect("已断开遥控");}).setTextColor(0xffffab9f);

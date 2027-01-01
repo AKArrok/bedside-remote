@@ -11,7 +11,7 @@ Android 和手机浏览器通过局域网 HTTP 联系电脑上的 Node 服务。
 | 目录 | 内容 |
 |---|---|
 | [desktop](../desktop/) | 配对窗口组件、网络授权、蓝牙转发和 Windows 更新检查。根目录的 `Bedside.pyw` 负责启动。 |
-| [server](../server/) | Roon 通信、设备信任、曲库、歌词、收藏和定时。根目录的 `server.mjs` 保留命令行入口和 HTTP 路由。 |
+| [server](../server/) | Roon 通信、设备信任、曲库、歌词、最近播放和定时。根目录的 `server.mjs` 保留命令行入口和 HTTP 路由。 |
 | [web](../web/) | 浏览器遥控器。样式和脚本随页面一次加载。 |
 | [android/src](../android/src/) | `ui` 管理播放页和面板，`connection` 管理配对和传输，`playback` 管理媒体会话和定时输入。各目录沿用同一个 Java 包。 |
 | [windows](../windows/) | Windows 安装定位、版本检查和单文件打包。 |
@@ -31,6 +31,7 @@ Android 和手机浏览器通过局域网 HTTP 联系电脑上的 Node 服务。
 | [设备信任](../server/devices.mjs) | Android 通过配对码登记公钥，后续对短时挑战签名。 |
 | [曲库](../server/library.mjs) | 分批读取，按会话校验列表版本及条目位置。 |
 | [歌词](../server/lyrics.mjs) | 优先使用 Roon Display 同步歌词。回退时从日志识别当前文件，由 Bedside 启动 Roon 时，还能按启动前取得的目录清单查找。[本地匹配](../server/local_lyrics.py)不会在请求时打开 Roon 数据库。 |
+| [服务监听](../server/listener.mjs) | 同时只允许一个控制服务。首次由系统分配空闲端口，重启优先复用，端口被占用时改用新端口。 |
 | [HTTP 服务](../server.mjs) | 校验网卡地址、会话和操作来源。配对失败限频，控制命令不自动重试。只接受列出的操作。 |
 | [Roon 协议](../server/roon.mjs) | 从日志识别本机 HTTP 端口。注册时接受 CONTINUE Registered。只有播放区报告可用，才发送对应控制。 |
 | [定时器](../server/sleep.mjs) | 每个播放区有自己的截止时间和输出设备集合。到时先消费定时再发一次暂停，失败不重复。 |
@@ -47,7 +48,7 @@ Android 和手机浏览器通过局域网 HTTP 联系电脑上的 Node 服务。
 | POST /challenge、POST /resume | 已登记的安卓设备申请挑战并用签名恢复连接。 |
 | POST /lyrics | 为指定播放区的当前曲目获取歌词，切歌后丢弃过期响应。 |
 | GET /state | 播放区集合、版本、能力、定时剩余秒数。 |
-| GET /collection、POST /collection | 电脑收藏和可选历史。按 Core 隔离，网页和安卓共享。 |
+| GET /collection、POST /collection | 管理可选的最近播放，按 Core 隔离。原生收藏不可用时返回 `favorites: null`，旧收藏只保留在磁盘。 |
 | POST /library | 网页和安卓各自的曲库会话，校验当前页面后浏览或追加队列。 |
 | GET /signal/{zone} | 最近一次匹配的设备记录和处理步骤，无可用记录时返回空值。 |
 | GET /art/{key} | 仅转发当前播放区引用的图片。 |

@@ -2,6 +2,8 @@
 
 调研记录 · 2026 年 12 月 30 日 · [知识库首页](README.md) · [来源和版本限制](sources.md)
 
+> 这份清单保留调研时的建议。当前开发顺序和验收条件见[功能取舍与验证计划](roadmap.md)。
+
 按睡前实际操作拆成 51 个条目，编号用于跟踪功能。来源列是可点击的正面证据。A 代表 Apple Music，S 代表 Spotify，N 代表网易云音乐，Q 代表 QQ 音乐，R 代表 Roon，T 代表 Roon Labs 接口。未列出某家表示此处没有引用它，不代表它缺少该功能。
 
 **实测**指至少一条真实路径已有证据，具体范围见最后一列。**已实现**指代码与模拟验证完成，仍待真机验收。**优先、候选、暂缓**均为建议。**待验证**表示先确认 Roon 1.8 能力或数据来源，再决定是否做。
@@ -21,14 +23,14 @@
 | 编号与功能 | 参考 | 产品事实或使用需求 | Bedside 状态 | 处理建议与验证边界 |
 |---|---|---|---|---|
 | F01 手机控制电脑 | [S1](https://support.spotify.com/us/article/spotify-connect/) [R1](https://help.roonlabs.com/portal/en/kb/articles/faq-can-i-control-roon-remotely) [Q3](https://jingyan.baidu.com/article/59703552803341cec00740cd.html) | Spotify Connect、Roon 遥控均可将操作端与播放端分开。QQ 音乐早期有同类教程。 | 已实测 | 保留 PC 有线输出。用户已确认手机能控制播放器，未逐键记录。 |
-| F02 播放、暂停、切歌 | [T1](https://github.com/RoonLabs/node-roon-api-transport/blob/master/lib.js) [R1](https://help.roonlabs.com/portal/en/kb/articles/faq-can-i-control-roon-remotely) | Roon 的控制权限按播放区返回。 | 已实测 | 保留大按键，当前动作不可用就置灰。真实基础链路已通。 |
+| F02 播放、暂停、切歌 | [T1](https://github.com/RoonLabs/node-roon-api-transport/blob/master/lib.js) [R1](https://help.roonlabs.com/portal/en/kb/articles/faq-can-i-control-roon-remotely) | Roon 的控制权限按播放区返回。 | 已实测 | 保留常规播放键，当前动作不可用就置灰。真实基础链路已通。 |
 | F03 播放区选择 | [R2](https://help.roonlabs.com/portal/en/kb/articles/zone) [T1](https://github.com/RoonLabs/node-roon-api-transport/blob/master/lib.js) | Roon 一个播放区可对应多个输出。 | 已实现 | 0.6 网页和 Android 可查看各播放区与实际输出，切换只改变遥控目标，不转移队列。 |
 | F04 设备切换与队列迁移 | [R2](https://help.roonlabs.com/portal/en/kb/articles/zone) | Roon 可把当前歌曲和队列转到另一播放区。 | 待验证 | 与切换控制目标分开。操作前显示源和目的设备，防止寝室外放。 |
 | F05 独立配对与连接反馈 | [S1](https://support.spotify.com/us/article/spotify-connect/) [R1](https://help.roonlabs.com/portal/en/kb/articles/faq-can-i-control-roon-remotely) | Spotify Connect 首次连接强调网络条件。 | 已实测 | 扫码实测已通，手输配对码已模拟验证。下一步区分网络超时与授权失效。 |
 | F06 快速重连 | [S1](https://support.spotify.com/us/article/spotify-connect/) [R8](https://help.roonlabs.com/portal/en/kb/articles/roon-1-8-legacy) | 官方 Roon 1.8 Legacy 对遥控端版本有要求。 | 优先 | 现有扩展能重连。手机服务换会话仍需重配，新增失效提示和网卡选择记忆。 |
 | F07 大字与低亮度 | 本地需求 | 夜间低亮度下需要快速辨认控件。 | 已实现 | 低亮度主题及本机记忆已实现。亮度变化仅作用于页面。 |
 | F08 锁屏与通知栏控制 | 本地需求 | 希望无需解锁切歌。 | 待验证 | 安卓锁屏遥控调试包已构建，支持配对、播放区选择和基础控制。已通过 JVM 请求测试及签名校验，系统控件与后台运行待真机验证。 |
-| F09 盲操与误触保护 | 本地需求 | 躺卧时单手操作，容易误触。 | 已实现 | 曲名旁菜单可开启床头大按键，浏览器记住选择。五种模拟尺寸通过，仍需实际躺卧试用。 |
+| F09 床头大按键模式 | 本地需求 | 躺卧时单手操作，容易误触。 | 已移除 | 安卓和网页统一使用常规布局，夜间调暗仍可单独使用。 |
 
 ## 播放和队列
 
@@ -65,26 +67,26 @@
 |---|---|---|---|---|
 | F29 库内全局搜索 | [A5](https://support.apple.com/zh-cn/guide/iphone/iph4b506b24d/ios) [Q1](https://apps.apple.com/cn/app/id414603431) [T2](https://github.com/RoonLabs/node-roon-api-browse/blob/master/lib.js) | Apple 可限定资料库，QQ 音乐有多种检索入口。 | 已实现 | 放大镜中使用 Roon 搜索入口，与队列筛选分开。已验证模拟中文搜索，待确认 1.8 的搜索入口及范围。 |
 | F30 专辑与艺人浏览 | [A4](https://support.apple.com/zh-cn/111118) [R7](https://help.roonlabs.com/portal/en/kb/articles/faq-how-do-i-create-a-smart-playlist-how-do-i-save-a-focus) [T2](https://github.com/RoonLabs/node-roon-api-browse/blob/master/lib.js) | Apple 支持多类收藏，Roon 能按实体筛选资料库。 | 已实现 | 0.6 网页和 App 均支持专辑曲目、封面、分组及副标题。按同名搜索可选版本，具体年份与版本依赖 Roon 返回内容。 |
-| F31 收藏与偏好 | [A4](https://support.apple.com/zh-cn/111118) | Apple 订阅用户可收藏和过滤歌曲、专辑、艺人、歌单。 | 已实现 | 0.6 网页和 App 共用电脑收藏，可取消、移除或在曲库重新查找。上限 500 首，不修改 Roon 自带收藏。 |
+| F31 收藏与偏好 | [A4](https://support.apple.com/zh-cn/111118) | Apple 订阅用户可收藏和过滤歌曲、专辑、艺人、歌单。 | 优先验证 | 仅接受 Roon 原生爱心。旧版独立收藏保留在电脑，不参与同步。 |
 | F32 睡前歌单快捷入口 | [N1](https://apps.apple.com/cn/app/id590338362) [R7](https://help.roonlabs.com/portal/en/kb/articles/faq-how-do-i-create-a-smart-playlist-how-do-i-save-a-focus) | 网易云按活动场景组织歌单，Roon 支持保存筛选。 | 优先 | 优先固定常听的三张专辑或歌单，点开后再选播放动作。 |
 | F33 按条件筛选曲库 | [R7](https://help.roonlabs.com/portal/en/kb/articles/faq-how-do-i-create-a-smart-playlist-how-do-i-save-a-focus) | Roon Focus 支持在多种资料库视图内过滤。 | 待验证 | 验证能否复用已有收藏筛选，避免复制整个索引。 |
 | F34 最近搜索 | [A5](https://support.apple.com/zh-cn/guide/iphone/iph4b506b24d/ios) | Apple 搜索页可回到近期查询。 | 候选 | 手机本地最多保留五条，可单条移除或全部清空。 |
 | F35 拼音、歌词和语音找歌 | [Q1](https://apps.apple.com/cn/app/id414603431) [A5](https://support.apple.com/zh-cn/guide/iphone/iph4b506b24d/ios) | QQ 音乐支持拼音、歌词和语音入口，Apple 可按歌词查找。 | 候选 | 先尝试在已取得的中文条目上做拼音匹配。语音和歌词需要额外数据与权限。 |
 | F36 听歌识曲与哼唱 | [Q1](https://apps.apple.com/cn/app/id414603431) | QQ 音乐可根据正在播放的声音或哼唱识别。 | 暂缓 | 当前曲目已有元数据。引入麦克风会增加隐私成本。 |
-| F37 每日推荐与心动模式 | [N2](https://netease.gcs-web.com/static-files/802bf9f4-e1c7-4572-9cbc-1faac42848e7#page=21) | 网易披露了推荐在日推与心动模式中的应用。 | 暂缓 | 先做好自己的收藏和历史，无需另建推荐系统。 |
+| F37 每日推荐与心动模式 | [N2](https://netease.gcs-web.com/static-files/802bf9f4-e1c7-4572-9cbc-1faac42848e7#page=21) | 网易披露了推荐在日推与心动模式中的应用。 | 暂缓 | 保留 Roon Radio，不另建推荐系统。 |
 | F38 智能随机与 DJ | [S3](https://support.spotify.com/us/article/shuffle-play/) [S8](https://support.spotify.com/us/article/dj/) | Spotify 智能随机混入推荐曲目，DJ 依赖账号及可用市场。 | 暂缓 | 保留普通随机的可预期行为，推荐要让用户主动开启。 |
 
 ## 歌词、音频与 HiFi
 
 | 编号与功能 | 参考 | 产品事实或使用需求 | Bedside 状态 | 处理建议与验证边界 |
 |---|---|---|---|---|
-| F39 逐行同步歌词 | [A3](https://support.apple.com/zh-cn/109355) [S4](https://support.spotify.com/us/article/lyrics/) [R6](https://help.roonlabs.com/portal/en/kb/articles/lyrics) | Apple、Spotify 和 Roon 都有歌词体验。曲目和授权影响可用性。 | 已实现 | 0.11 优先读取本机同目录 LRC 与内嵌歌词，找不到时使用 [LRCLIB](https://lrclib.net/docs)。依据 Roon 播放进度突出当前行，支持手动浏览和恢复跟随。 |
-| F40 歌词翻译与音译 | [Q1](https://apps.apple.com/cn/app/id414603431) | QQ 音乐为部分歌曲提供中文翻译或音译。 | 候选 | 有可用的双语文本后，允许切换单行和双行。 |
-| F41 无损与高解析标识 | [A7](https://support.apple.com/zh-cn/118295) [S6](https://support.spotify.com/us/article/lossless-audio-quality/) [Q1](https://apps.apple.com/cn/app/id414603431) | 各家都有高音质选项。Spotify 无损需要 Premium 和兼容设备。 | 已实现 | 查看播放设备最近的格式、采样率、信号位深和声道数。记录可能来自上一首，不据此判断当前 DAC 规格或是否位完美。 |
-| F42 信号路径与 DSP | [R5](https://help.roonlabs.com/portal/en/kb/articles/signal-path) | Roon 信号路径展示处理环节及输出。 | 已实现 | 读取本机 Roon 1.8 最近的信号路径，显示已识别的 DSP、采样率转换和输出方式。按设备名匹配并显示时间，重名或分组时不猜测。 |
+| F39 逐行同步歌词 | [A3](https://support.apple.com/zh-cn/109355) [S4](https://support.spotify.com/us/article/lyrics/) [R6](https://help.roonlabs.com/portal/en/kb/articles/lyrics) | Apple、Spotify 和 Roon 都有歌词体验。曲目和授权影响可用性。 | 已实现 | 先取 Roon Display 同步歌词，再查本机同目录 LRC 与内嵌歌词，找不到时使用 [LRCLIB](https://lrclib.net/docs)。依据 Roon 播放进度突出当前行，支持手动浏览和恢复跟随。点歌词跳转待开发。 |
+| F40 歌词翻译与音译 | [Q1](https://apps.apple.com/cn/app/id414603431) | QQ 音乐为部分歌曲提供中文翻译或音译。 | 计划 | 优先使用已有译文，提供原文与双语切换。音译暂缓。 |
+| F41 无损与高解析标识 | [A7](https://support.apple.com/zh-cn/118295) [S6](https://support.spotify.com/us/article/lossless-audio-quality/) [Q1](https://apps.apple.com/cn/app/id414603431) | 各家都有高音质选项。Spotify 无损需要 Premium 和兼容设备。 | 部分实现 | 音质等级待验证。目前可查看播放设备最近的格式、采样率、信号位深和声道数。记录可能来自上一首，不据此判断当前 DAC 规格或是否位完美。 |
+| F42 信号路径与 DSP | [R5](https://help.roonlabs.com/portal/en/kb/articles/signal-path) | Roon 信号路径展示处理环节及输出。 | 只读 | 读取本机 Roon 1.8 最近的信号路径，显示已识别的 DSP、采样率转换和输出方式。按设备名匹配并显示时间，重名或分组时不猜测。 |
 | F43 空间音频 | [A8](https://support.apple.com/zh-cn/109354) | Apple Music 有部分杜比全景声内容，需要相容设备。 | 暂缓 | 手机遥控不改电脑解码方式，不伪造空间音频状态。 |
 | F44 交叉淡化与自动过渡 | [A9](https://support.apple.com/zh-cn/105067) [S10](https://support.spotify.com/cw-en/article/tracks-transitions/) [N2](https://netease.gcs-web.com/static-files/802bf9f4-e1c7-4572-9cbc-1faac42848e7#page=21) | 三家都有曲间过渡方案，Spotify Connect 下不能设置相关选项。 | 暂缓 | 保持原 PC 信号链，不在手机端处理音频。 |
-| F45 个性调音 | [N2](https://netease.gcs-web.com/static-files/802bf9f4-e1c7-4572-9cbc-1faac42848e7#page=21) [Q1](https://apps.apple.com/cn/app/id414603431) | 网易有智能调音，QQ 音乐开发者说明列有音效能力。 | 暂缓 | 不自动修改 DSP 或台机输出。未来仅考虑显示当前设置。 |
+| F45 个性调音 | [N2](https://netease.gcs-web.com/static-files/802bf9f4-e1c7-4572-9cbc-1faac42848e7#page=21) [Q1](https://apps.apple.com/cn/app/id414603431) | 网易有智能调音，QQ 音乐开发者说明列有音效能力。 | 暂缓 | 不自动修改 DSP 或台机输出。先验证能否复用 Roon 原生预设。 |
 | F46 离线播放与下载 | [S7](https://support.spotify.com/us/article/your-premium-benefits/) [A7](https://support.apple.com/zh-cn/118295) | 订阅与版权条件影响离线曲目可用性。 | 暂缓 | 项目只传控制信息与封面，不把歌曲复制到手机。 |
 
 ## 社交与内容

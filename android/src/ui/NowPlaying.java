@@ -21,12 +21,12 @@ final class NowPlaying extends LinearLayout {
     private long requestedAt;
     private android.animation.ValueAnimator textFade,lightFade;
     private final TextView title,artist,left,right,output,sleepTime,upNext,nextTitle;
-    private final Icon exitLarge,prev,toggle,next,shuffle,loop,heart,night,timer,more;
+    private final Icon prev,toggle,next,shuffle,loop,heart,night,timer,more;
     private final LinearLayout library,books,lyrics,queueButton;
     private final LinearLayout queue,content;
     private final Timeline seek;
     private String dragTrack,dragZone,track="",zone="";
-    private boolean dragging,dim,large,remaining;
+    private boolean dragging,dim,remaining;
     private int accent=ACCENT;
     private int fog=0xff174352;
     private final boolean landscape;
@@ -73,7 +73,6 @@ final class NowPlaying extends LinearLayout {
     private void shortcuts(){
         PopupMenu menu=new PopupMenu(a,more,Gravity.END);
         Menu items=menu.getMenu();
-        items.add(large?"退出床头大按键":"床头大按键").setOnMenuItemClickListener(i->{large(!large);return true;});
         items.add("后退 10 秒").setEnabled(seek.isEnabled()&&seek.getProgress()>0)
             .setOnMenuItemClickListener(i->{skip(-10);return true;});
         items.add("前进 10 秒").setEnabled(seek.isEnabled()&&seek.getProgress()<seek.getMax())
@@ -87,7 +86,6 @@ final class NowPlaying extends LinearLayout {
         int w=getResources().getDisplayMetrics().widthPixels,h=getResources().getDisplayMetrics().heightPixels;
         landscape=w>h&&w>=dp(600);
         dim=a.getPreferences(0).getBoolean("night",false);
-        large=a.getPreferences(0).getBoolean("large",false);
         remaining=a.getPreferences(0).getBoolean("remaining",true);
         setOrientation(landscape?HORIZONTAL:VERTICAL);setGravity(Gravity.CENTER);
         int side=w<dp(360)?dp(13):dp(18);
@@ -109,8 +107,6 @@ final class NowPlaying extends LinearLayout {
         content=a.column(null);
         LinearLayout head=row(null);
         (landscape?content:this).addView(head,new LayoutParams(-1,dp(52)));
-        exitLarge=icon(head,"down","退出床头大按键",23,44,()->large(false));
-        exitLarge.setBackground(a.press(0x31ffffff,24));
         LinearLayout target=row(head);target.setLayoutParams(new LayoutParams(0,dp(48),1));
         target.setOnClickListener(v->panel.devices());
         target.setOnLongClickListener(v->{if(a.remote!=null&&a.remote.api>=5)panel.openSignal();return true;});
@@ -218,7 +214,7 @@ final class NowPlaying extends LinearLayout {
         LayoutParams sleeve=(LayoutParams)jacket.getLayoutParams();
         int edge=landscape?Math.max(0,Math.min(height,Math.min(width*41/100,width-dp(338)))):0;
         int controls=landscape?width-edge-sleeve.rightMargin:width;
-        int max=Math.max(dp(45),controls-dp(202)-(large?dp(44):0));
+        int max=Math.max(dp(45),controls-dp(202));
         if(output.getMaxWidth()!=max)output.setMaxWidth(max);
         int free=height-(landscape?0:dp(52));
         int visibility=landscape&&height<dp(390)?GONE:VISIBLE;
@@ -229,21 +225,14 @@ final class NowPlaying extends LinearLayout {
         sleeve.width=sleeve.height=edge;
         super.onMeasure(w,h);
     }
-    boolean large(){return large;}
-    void large(boolean on){large=on;mode("large",large);layoutKeys();}
     private void layoutKeys(){
-        exitLarge.setVisibility(large?VISIBLE:GONE);
-        int height=landscape?62:large?100:78;
         boolean compact=getResources().getDisplayMetrics().widthPixels<dp(360);
-        if(compact&&!large)height=66;
-        for(Icon x:new Icon[]{shuffle,loop})x.setVisibility(large?GONE:VISIBLE);
+        int height=compact?66:landscape?62:78;
         for(Icon x:new Icon[]{prev,next,toggle}){
             boolean center=x==toggle;
-            LayoutParams p=(center&&!large)?new LayoutParams(dp(height),dp(height)):new LayoutParams(0,dp(height),1);
-            if(large){p.leftMargin=dp(3);p.rightMargin=dp(3);}
-            x.setLayoutParams(p);
-            x.size(large?48:center?38:compact?30:35);
-            x.setBackground(a.press(center?accent:large?0x20ffffff:0,large?26:50));
+            x.setLayoutParams(center?new LayoutParams(dp(height),dp(height)):new LayoutParams(0,dp(height),1));
+            x.size(center?38:compact?30:35);
+            x.setBackground(a.press(center?accent:0,50));
         }
     }
     private void appearance(){

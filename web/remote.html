@@ -385,7 +385,7 @@ body.large nav button:not(#toggle),body.large #toggle{width:100%;height:clamp(90
   </div>
   <div class="timeline">
     <svg id="wave" viewBox="0 0 320 42" preserveAspectRatio="none" aria-hidden="true">
-      <defs><path id="amplitude" stroke-width="2.45" stroke-linecap="round"/><clipPath id="played"><rect id="elapsed" height="42"/></clipPath></defs>
+      <defs><path id="amplitude" stroke-width="1.22" stroke-linecap="round"/><clipPath id="played"><rect id="elapsed" height="42"/></clipPath></defs>
       <use href="#amplitude" stroke="#9bb5c47d"/>
       <use href="#amplitude" stroke="var(--accent)" clip-path="url(#played)"/>
     </svg>
@@ -621,14 +621,13 @@ function showWaveform(value){
   wave.dataset.peaks=valid?value:'';
   wave.parentElement.classList.toggle('hasWave',valid);
   if(!valid)return;
-  // Pair adjacent samples and expand contrast on heavily compressed tracks.
   const samples=value.match(/../g).map(v=>parseInt(v,16));
   const ceiling=Math.max(96,...samples);
   const lines=[];
-  for(let i=0;i<160;i+=2){
-    const level=(samples[i]+samples[i+1])/(2*ceiling);
-    const h=16*level*level*level;
-    lines.push('M'+(2*i+2)+' '+(21-h)+'v'+Math.max(.01,2*h));
+  for(let i=0;i<160;i++){
+    const level=samples[i]/ceiling;
+    const h=16*level*level;
+    lines.push('M'+(2*i+1)+' '+(21-h)+'v'+Math.max(.01,2*h));
   }
   $('amplitude').setAttribute('d',lines.join(''));
 }

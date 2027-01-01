@@ -431,22 +431,19 @@ final class NowPlaying extends LinearLayout {
         private final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);
         private final float unit;
         private String encoded="";
-        private final float[] peaks=new float[80];
+        private final float[] peaks=new float[160];
         void waveform(String value){
             if(encoded.equals(value))return;
             encoded=value.matches("[0-9a-f]{320}")?value:"";
             if(!encoded.isEmpty()){
-                // Match the paired samples and contrast curve used by the web player.
                 float ceiling=96;
                 for(int i=0;i<peaks.length;i++){
-                    int pair=Integer.parseInt(encoded.substring(4*i,4*i+4),16);
-                    int a=pair>>8,b=pair&255;
-                    ceiling=Math.max(ceiling,Math.max(a,b));
-                    peaks[i]=(a+b)*.5f;
+                    peaks[i]=Integer.parseInt(encoded.substring(2*i,2*i+2),16);
+                    ceiling=Math.max(ceiling,peaks[i]);
                 }
                 for(int i=0;i<peaks.length;i++){
                     float level=peaks[i]/ceiling;
-                    peaks[i]=16*level*level*level;
+                    peaks[i]=16*level*level;
                 }
             }
             invalidate();

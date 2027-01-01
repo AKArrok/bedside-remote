@@ -71,3 +71,10 @@ test('Display lyrics follow zone and track, clear on missing data and stay separ
   assert.equal(d.lyrics(z),undefined);
   assert.equal(d.lyrics(current(song('a','C'))),undefined);
 });
+
+test('equal peaks do not flatten different sustained levels',()=>{
+  const samples=Array.from({length:1920},(_,i)=>i%12<2?.94:i<960?.45:.8);
+  const bars=Buffer.from(peaks(samples),'hex');
+  assert.ok(bars[80]-bars[79]>60);
+  assert.equal(new Set(Buffer.from(peaks(values),'hex')).size,1);
+});

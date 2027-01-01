@@ -10,9 +10,18 @@ export function peaks(values){
   if(!Array.isArray(values)||values.length<160||values.length>65536||
       !values.every(v=>Number.isFinite(v)&&v>=0))return;
   const result=Buffer.alloc(160);
-  for(let i=0;i<values.length;i++){
-    const bin=Math.floor(i*160/values.length);
-    result[bin]=Math.max(result[bin],Math.round(255*Math.min(1,values[i])));
+  for(let bin=0;bin<result.length;bin++){
+    const start=Math.ceil(bin*values.length/result.length);
+    const end=Math.ceil((bin+1)*values.length/result.length);
+    let sum=0,high=0,second=0;
+    for(let i=start;i<end;i++){
+      const v=Math.min(1,values[i]);
+      sum+=v;
+      if(v>high){second=high;high=v}
+      else if(v>second)second=v;
+    }
+    // A repeated limiter ceiling hides the envelope. Keep isolated transients.
+    result[bin]=Math.round(255*Math.max(sum/(end-start),high-second));
   }
   return result.toString('hex');
 }
@@ -100,7 +109,11 @@ export class RoonDisplay extends DisplayZones {
       }else if(m.id===2){
         sessionId=m.result.sessionId;
         send('Network.enable');
+        send('Network.setCacheDisabled',{cacheDisabled:true});
+      }else if(m.id===4){
         send('Page.navigate',{url:'http://127.0.0.1:'+port+'/display/'});
+      }else if(m.id===5&&m.result?.errorText){
+        this.retry=Date.now()+3000;this.close();
       }else if(m.sessionId===sessionId&&m.method==='Network.webSocketFrameReceived'){
         const frame=m.params.response;
         const raw=frame.opcode===2?Buffer.from(frame.payloadData,'base64').toString():frame.payloadData;

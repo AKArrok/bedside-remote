@@ -209,8 +209,8 @@ body.large nav button:not(#toggle),body.large #toggle{width:100%;height:clamp(90
 .meta .copy{flex:1}
 .meta{gap:8px}
 #favorite{width:44px;height:44px;flex:none;color:var(--muted)}
-#favorite[aria-pressed=true]{color:var(--accent)}
-#favorite[aria-pressed=true] svg{fill:currentColor}
+
+
 .bookTools{display:flex;gap:8px;margin:8px 0}
 .bookTools button,#versions{flex:1;min-height:44px;background:#ffffff0e;font-weight:600;border-radius:12px;font-size:15px;padding:6px}
 .bookTools button[aria-pressed=true]{background:var(--accent);color:#10261a}
@@ -285,7 +285,8 @@ body.large nav button:not(#toggle),body.large #toggle{width:100%;height:clamp(90
 </dialog>
 <dialog id="saved" class="sheet" aria-labelledby="savedTitle">
   <h2 id="savedTitle">我的音乐<button class="close" aria-label="关闭我的音乐">×</button></h2>
-  <div class="bookTools"><button id="favoritesTab">收藏</button><button id="recentTab">最近播放</button></div>
+  <p>Roon 收藏不可用，请在 Roon 中查看和管理爱心。</p>
+  <h3>最近播放</h3>
   <p>保存在电脑上，已配对设备可见。点歌曲可在 Roon 曲库中查找。</p>
   <div class="bookTools" id="historyTools" hidden>
     <button id="recordHistory">记录所有播放区</button><button id="clearRecent">清空最近播放</button>
@@ -380,7 +381,7 @@ body.large nav button:not(#toggle),body.large #toggle{width:100%;height:clamp(90
 <div class="player">
   <div class="meta">
     <div class="copy"><h1 id="title">连接 Roon</h1><p id="artist"></p></div>
-    <button id="favorite" hidden aria-label="收藏当前歌曲" aria-pressed="false"><svg viewBox="0 0 24 24" class="line"><path d="M12 21 4 13C-2 6 7 0 12 6C17 0 26 6 20 13Z"/></svg></button>
+    <button id="favorite" disabled aria-label="Roon 收藏不可用" title="Roon 收藏不可用"><svg viewBox="0 0 24 24" class="line"><path d="M12 21 4 13C-2 6 7 0 12 6C17 0 26 6 20 13Z"/></svg></button>
     <button id="more" aria-label="更多操作" aria-haspopup="dialog"><svg viewBox="0 0 24 24"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg></button>
   </div>
   <div class="timeline">
@@ -517,14 +518,10 @@ function draw(msg=''){
   $('deviceName').textContent=z?[z.name,z.outputs?.length?'输出 · '+z.outputs.join(' + '):''].filter(Boolean).join('\n'):'—';
   $('bookTools').hidden=!z||!z.outputs;
   $('lyricButton').hidden=$('savedButton').hidden=$('bookTools').hidden;
-  $('savedButton').disabled=typeof z?.favorite!=='boolean';
   $('albumSearch').disabled=!z?.album;
   $('lyricButton').disabled=!z?.track;
   if(!z?.track)$('lyrics').close();
   else if($('lyrics').open)updateLyrics(z);
-  $('favorite').hidden=typeof z?.favorite!=='boolean'||!z.title;
-  $('favorite').setAttribute('aria-pressed',String(!!z?.favorite));
-  $('favorite').setAttribute('aria-label',z?.favorite?'取消收藏':'收藏当前歌曲');
   $('output').textContent=z?.name||(zones.length?'选择播放区':'等待播放区');
   showArt(z?.art||'');
   if(scrub&&(scrub.track!==z?.track||scrub.id!==selected||!z?.seekable)){
@@ -947,31 +944,27 @@ library.onclose=()=>{
   library.setAttribute('aria-busy','false');$('libRows').inert=false;
   clearLibrary();
 };
-let savedView='favorites',savedData,saving=false;
+let savedData,saving=false;
 function drawSaved(){
-  const history=savedView==='recent';
-  $('favoritesTab').setAttribute('aria-pressed',String(!history));
-  $('recentTab').setAttribute('aria-pressed',String(history));
-  $('historyTools').hidden=!history||!savedData;
+  $('historyTools').hidden=!savedData;
   const list=$('savedRows');list.replaceChildren();
   if(!savedData)return;
-  const items=savedData[savedView];
+  const items=savedData.recent;
   $('recordHistory').setAttribute('aria-pressed',String(savedData.record));
   $('recordHistory').textContent=savedData.record?'停止记录':'记录所有播放区';
   $('clearRecent').disabled=!items.length;
-  $('savedHint').textContent=items.length?items.length+' 首':history?'还没有最近播放记录':'点曲名旁的爱心收藏歌曲';
+  $('savedHint').textContent=items.length?items.length+' 首':'还没有最近播放记录';
   for(const item of items){
     const row=element('div','','bookItem'),button=element('button','','track');
     button.append(trackLabel(item.title,[item.artist,item.album].filter(Boolean).join(' · ')));
     row.append(button);
     button.onclick=()=>{$('saved').close();openLibrary(item.title)};
-    if(!history)row.append(actionButton('移除','remove',()=>saveMusic('remove',item.id)));
     list.append(row);
   }
 }
 async function saveMusic(op,value){
   if(saving||!current())return;
-  saving=true;$('favorite').disabled=true;
+  saving=true;
   try{
     if(op){
       await api('/collection',{id:selected,op,value,track:current().track});
@@ -985,17 +978,14 @@ async function saveMusic(op,value){
     const message='无法更新，请检查电脑连接或重新打开';
     if($('saved').open)$('savedHint').textContent=message;
     else notify(message);
-  }finally{saving=false;$('favorite').disabled=false}
+  }finally{saving=false}
 }
-$('favorite').onclick=()=>saveMusic('favorite',!current().favorite);
 $('savedButton').onclick=()=>{
-  savedView='favorites';savedData=null;drawSaved();
+  savedData=null;drawSaved();
   $('savedHint').textContent='正在读取…';$('saved').showModal();saveMusic();
 };
-$('favoritesTab').onclick=()=>{savedView='favorites';drawSaved()};
-$('recentTab').onclick=()=>{savedView='recent';drawSaved();saveMusic()};
 $('recordHistory').onclick=()=>saveMusic('record',!savedData.record);
-$('clearRecent').onclick=()=>{if(confirm('清空电脑上的全部最近播放？收藏会保留。'))saveMusic('clear')};
+$('clearRecent').onclick=()=>{if(confirm('清空电脑上的全部最近播放？'))saveMusic('clear')};
 function updateSleep(){
   const z=current();
   $('sleepHint').textContent=z.name+(z.sleep?' · '+countdown(z.sleep)+' 后暂停':z.sleepTracks?' · 剩余 '+z.sleepTracks+' 首（含本首）':'');

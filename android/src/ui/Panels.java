@@ -28,7 +28,6 @@ final class Panels {
     private int previewEpoch;
     private volatile int generation;
     private boolean busy;
-    private boolean recent;
     private String category="albums",lastSearch="";
     private String pendingSearch;
     private Runnable refreshSheet;
@@ -93,7 +92,7 @@ final class Panels {
             artist.setText(join(z.optString("artist"),z.optString("album")));
             output.setText(z.optString("name")+"   →   "+outputs(z));
             album.setEnabled(a.remote.api>=4&&!z.optString("album").isEmpty());
-            saved.setEnabled(a.remote.api>=6&&!z.isNull("favorite"));
+            saved.setEnabled(a.remote.api>=6);
         };
         refreshSheet.run();
     }
@@ -595,67 +594,29 @@ final class Panels {
             if(rows.getChildCount()==0)a.label(rows,items.length()==0?"播放队列为空":"没有匹配的曲目",16,MUTED);
         }
     }
-    void favorite(){
-        JSONObject z=current();
-        changeCollection(data("id",zone,"op","favorite","value",!z.optBoolean("favorite"),"track",z.optString("track")),false);
-    }
-    private void changeCollection(JSONObject data,boolean reopen){
-        run(b->b.collection(data.toString()),r->{
-            a.remote.reload();
-            if(reopen)openCollection();
-        });
-    }
     void openCollection(){
         run(b->b.collection(null),this::showCollection);
     }
-    private void showCollection(JSONObject r){
-            panel("我的音乐",false,true);
-            LinearLayout tabs=row(body);
-            boolean record=r.optBoolean("record");
-            LinearLayout options=row(body);
-            small(options,record?"停止记录":"记录所有区",()->changeCollection(data("id",zone,"op","record","value",!record),true));
-            Button clear=small(options,"清空最近",()->new AlertDialog.Builder(a).setMessage("清空电脑上的全部最近播放？收藏会保留。")
-                .setPositiveButton("清空",(d,n)->changeCollection(data("id",zone,"op","clear"),true))
-                .setNegativeButton("取消",null).show());
-            TextView info=note("");
-            LinearLayout rows=a.column(body);
-            Runnable render=()->{
-                highlight((Button)tabs.getChildAt(0),!recent);highlight((Button)tabs.getChildAt(1),recent);
-                options.setVisibility(recent?View.VISIBLE:View.GONE);
-                JSONArray list=r.optJSONArray(recent?"recent":"favorites");
-                int n=list==null?0:list.length();
-                clear.setEnabled(n>0);
-                info.setText(n+" 首   ·   "+(recent?"记录对已配对的设备可见":"点歌名查找，长按可移除"));
-                renderCollection(rows,list,!recent);
-            };
-            small(tabs,"收藏",()->{recent=false;render.run();});
-            small(tabs,"最近播放",()->{
-                if(recent)return;
-                recent=true;render.run();
-                run(b->b.collection(null),fresh->{
-                    if(recent&&!fresh.toString().equals(r.toString()))showCollection(fresh);
-                });
-            });
-            render.run();
+    private void changeHistory(JSONObject data){
+        run(b->b.collection(data.toString()),r->openCollection());
     }
-    private void renderCollection(LinearLayout rows,JSONArray list,boolean favorites){
-        rows.removeAllViews();
-        if(list==null||list.length()==0){a.label(rows,"这里还没有歌曲",16,MUTED);return;}
-        for(int i=0;i<list.length();i++){
+    private void showCollection(JSONObject r){
+        panel("我的音乐",false,true);
+        note("Roon 收藏不可用，请在 Roon 中查看和管理爱心。");
+        JSONArray list=r.optJSONArray("recent");
+        int count=list==null?0:list.length();
+        a.label(body,"最近播放  ·  "+count+" 首",18,WHITE);
+        boolean record=r.optBoolean("record");
+        LinearLayout options=row(body);
+        small(options,record?"停止记录":"记录所有区",()->changeHistory(data("id",zone,"op","record","value",!record)));
+        small(options,"清空最近",()->new AlertDialog.Builder(a).setMessage("清空电脑上的全部最近播放？")
+            .setPositiveButton("清空",(d,n)->changeHistory(data("id",zone,"op","clear")))
+            .setNegativeButton("取消",null).show()).setEnabled(count>0);
+        note("最近播放保存在电脑上，已配对的设备可见。");
+        for(int i=0;i<count;i++){
             JSONObject item=list.optJSONObject(i);if(item==null)continue;
             String title=item.optString("title");
-            LinearLayout entry=row(rows);entry.setGravity(Gravity.CENTER_VERTICAL);
-            Button b=line(entry,title,join(item.optString("artist"),item.optString("album")),()->openLibrary(title));
-            if(favorites)b.setOnLongClickListener(v->{
-                new AlertDialog.Builder(a).setMessage("移除收藏「"+title+"」？")
-                    .setPositiveButton("移除",(d,n)->changeCollection(data("id",zone,"op","remove","value",item.optString("id")),true))
-                    .setNegativeButton("取消",null).show();
-                return true;
-            });
-            if(favorites){
-                Icon remove=new Icon(a,"like","移除收藏 "+title,21,b::performLongClick);
-                remove.color(ACCENT);entry.addView(remove,a.dp(48),a.dp(48));
-            }
+            line(body,title,join(item.optString("artist"),item.optString("album")),()->openLibrary(title));
         }
     }
 

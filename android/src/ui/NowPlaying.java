@@ -129,7 +129,8 @@ final class NowPlaying extends LinearLayout {
         title.setSingleLine(false);title.setMaxLines(2);
         artist=text(copy,"",16,0xffdae6ea);artist.setPadding(0,dp(5),0,0);
         copy.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
-        heart=icon(meta,"heart","收藏当前歌曲",25,48,panel::favorite);
+        heart=icon(meta,"heart","Roon 收藏不可用",25,48,()->panel.toast("Roon 收藏不可用，请在 Roon 中管理爱心"));
+        heart.color(MUTED);
         heart.setOnLongClickListener(v->{panel.openCollection();return true;});
         heart.setBackground(a.press(0x21ffffff,25));
         LayoutParams sleeve=new LayoutParams(w-side*2,w-side*2);
@@ -415,11 +416,8 @@ final class NowPlaying extends LinearLayout {
         timer.color(remaining.isEmpty()?WHITE:ACCENT);
         sleepTime.setText("定时  "+remaining);sleepTime.setVisibility(remaining.isEmpty()?GONE:VISIBLE);
         queue.setEnabled(api>=3);queue.setAlpha(api>=3?1:.4f);
-        heart.setEnabled(!z.isNull("favorite")&&!name.isEmpty());
-        boolean saved=z.optBoolean("favorite");
-        heart.kind(saved?"like":"heart",saved?"取消收藏":"收藏当前歌曲");heart.color(saved?ACCENT:WHITE);
         availability(library,api>=4);
-        availability(books,api>=6&&!z.isNull("favorite"));
+        availability(books,api>=6);
         availability(lyrics,api>=7&&!track.isEmpty());
         availability(queueButton,api>=3);
     }

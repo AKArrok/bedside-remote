@@ -1,7 +1,6 @@
 import {readFileSync,writeFileSync,renameSync} from 'node:fs';
 import {join} from 'node:path';
 import {createHash} from 'node:crypto';
-import {trackKey} from './roon.mjs';
 
 function entry(zone){
   const now=zone.now_playing;
@@ -33,21 +32,9 @@ export class Collection{
     renameSync(this.file+'.tmp',this.file);
     this.data=data;
   }
-  favorite(zone){
-    const item=entry(zone);
-    return !!item&&this.data.favorites.some(old=>same(old,item));
-  }
-  update(zone,{op,value,track}){
+  update(zone,{op,value}){
     const next={...this.data};
-    if(op==='favorite'&&typeof value==='boolean'){
-      const item=entry(zone);
-      if(!item||trackKey(zone)!==track)throw Error('track changed');
-      next.favorites=next.favorites.filter(old=>!same(old,item));
-      if(value)next.favorites.unshift(item);
-      if(next.favorites.length>500)throw Error('full');
-    }else if(op==='remove'&&typeof value==='string'){
-      next.favorites=next.favorites.filter(item=>this.id(item)!==value);
-    }else if(op==='record'&&typeof value==='boolean'){
+    if(op==='record'&&typeof value==='boolean'){
       next.record=value;
     }else if(op==='clear'){
       next.recent=[];
@@ -57,7 +44,8 @@ export class Collection{
   }
   id(item){return createHash('sha256').update(JSON.stringify(item)).digest('hex').slice(0,20)}
   list(){
-    return {...this.data,favorites:this.data.favorites.map(item=>({...item,id:this.id(item)}))};
+    // Preserve legacy favorites on disk, never report them as Roon hearts.
+    return {favorites:null,record:this.data.record,recent:this.data.recent};
   }
   observe(zones){
     if(!this.data.record||this.unavailable)return;

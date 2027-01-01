@@ -68,7 +68,7 @@ let paired=false;
 function snapshot(){
   const zones=remote.zones.map(z=>({
     id:z.zone_id, name:z.display_name, state:z.state,
-    favorite:collection&&!collection.unavailable?collection.favorite(z):null,
+    favorite:null,
     ...trackText(z.now_playing),
     album:z.now_playing?.three_line?.line3||'',art:z.now_playing?.image_key||'',
     length:z.now_playing?.length,position:z.now_playing?.seek_position,

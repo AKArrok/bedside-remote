@@ -13,21 +13,17 @@ function setup(t){
     three_line:{line1:'Sample',line2:'Artist',line3:'First'}}};
   return {c:new Collection(dir,'mock'),z,dir};
 }
-test('favorites survive restart, deduplicate across zones and isolate Cores',t=>{
+test('legacy hearts remain private and unchanged when history is updated',t=>{
   const {c,z,dir}=setup(t);
-  const save=()=>c.update(z,{op:'favorite',track:trackKey(z),value:true});
-  save();z.zone_id='b';save();
-  assert.equal(c.list().favorites.length,1);
-  z.now_playing.three_line.line3='Second';
-  assert.equal(c.favorite(z),false);
-  save();
-  const other=new Collection(dir,'mock');
-  assert.equal(other.favorite(z),true);
-  assert.equal(new Collection(dir,'other').favorite(z),false);
-  assert.doesNotMatch(readFileSync(c.file,'utf8'),/private-key/);
-  other.update(z,{op:'remove',value:c.list().favorites[0].id});
-  assert.equal(other.favorite(z),false);
-  assert.equal(other.list().favorites.length,1);
+  const favorites=[{title:'Old',artist:'Artist',album:'Album',length:120}];
+  writeFileSync(c.file,JSON.stringify({favorites,record:false,recent:[]}));
+  const loaded=new Collection(dir,'mock');
+  assert.equal(loaded.list().favorites,null);
+  assert.throws(()=>loaded.update(z,{op:'favorite',track:trackKey(z),value:true}));
+  assert.throws(()=>loaded.update(z,{op:'remove',value:loaded.id(favorites[0])}));
+  loaded.update(z,{op:'record',value:true});
+  loaded.observe([z]);
+  assert.deepEqual(JSON.parse(readFileSync(c.file)).favorites,favorites);
 });
 test('stale track and unrecognized actions cannot change favorites',t=>{
   const {c,z}=setup(t);
@@ -36,7 +32,7 @@ test('stale track and unrecognized actions cannot change favorites',t=>{
   assert.throws(()=>c.update(z,{op:'favorite',track:old,value:true}));
   assert.throws(()=>c.update(z,{op:'record',value:'true'}));
   assert.throws(()=>c.update(z,{op:'play'}));
-  assert.deepEqual(c.list(),{favorites:[],recent:[],record:false});
+  assert.deepEqual(c.list(),{favorites:null,recent:[],record:false});
 });
 test('history is opt-in, bounded, deduplicated, and clearable during playback',t=>{
   const {c,z,dir}=setup(t);

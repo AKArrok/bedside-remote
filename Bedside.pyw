@@ -180,7 +180,7 @@ def shutdown():
 def monitor(child, target):
     for line in child.stdout:
         target.put(line.strip())
-    target.put('stopped')
+    target.put('occupied' if child.wait()==98 else 'stopped')
 
 def start_service(args, roots=None):
     global proc
@@ -286,6 +286,8 @@ def update():
         elif line=='Mobile connected':
             connected = True
             refresh_status()
+        elif line=='occupied':
+            problem('请先关闭其他 Bedside 窗口，再启动蓝牙或局域网。如仍失败，请检查端口 17895。')
         elif line=='stopped':
             problem('服务已停止，请检查端口 17895 是否被占用。')
     root.after(250,update)

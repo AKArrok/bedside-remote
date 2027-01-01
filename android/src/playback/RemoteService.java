@@ -202,7 +202,10 @@ public final class RemoteService extends Service {
                     }
                     if(pin!=null||code==401||code==403){
                         if(code==401&&pin==null&&client.token==null&&target.equals(savedHost()))saved().edit().clear().apply();
-                        stop(code==429?"尝试过多，请等一分钟":code==401?"配对码错误或已过期":"连接失败，请检查电脑地址和 Wi-Fi");
+                        boolean bluetooth=target.startsWith("bt:");
+                        if(code==429)stop("尝试过多，请等一分钟");
+                        else if(code==401)stop(bluetooth?"配对码无效，请输入电脑蓝牙直连窗口的六位码":"配对码错误或已过期");
+                        else stop(bluetooth?"蓝牙连接失败，请检查系统配对并在电脑启动蓝牙直连":"连接失败，请检查电脑地址和 Wi-Fi");
                         return;
                     }
                     if(++failures>=8){stop("暂时找不到电脑，请检查连接");return;}

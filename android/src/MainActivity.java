@@ -225,6 +225,7 @@ public final class MainActivity extends Activity {
     private void chooseRadio(){
         if(radioHost!=null){
             radioHost=null;ip.setVisibility(View.VISIBLE);link.setVisibility(View.VISIBLE);
+            pin.setText("");pin.setHint("六位配对码");
             bluetooth.setText("蓝牙直连");status.setText("连接电脑");return;
         }
         if(Build.VERSION.SDK_INT>=31&&checkSelfPermission(android.Manifest.permission.BLUETOOTH_CONNECT)!=0){
@@ -243,6 +244,7 @@ public final class MainActivity extends Activity {
         else dialog.setItems(names,(d,i)->{
             radioHost="bt:"+paired.get(i).getAddress();
             ip.setVisibility(View.GONE);link.setVisibility(View.GONE);bluetooth.setText("改用 Wi-Fi");
+            pin.setText("");pin.setHint("蓝牙直连窗口的六位码");
             status.setText(names[i]);pin.requestFocus();
         });
         dialog.show();

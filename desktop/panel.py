@@ -115,7 +115,7 @@ class PairingPanel(tk.Frame):
         code = data['pin']
         self.text(183,baseline,code[:3]+' '+code[3:],36,ACCENT,font='Segoe UI',weight='bold')
         if bluetooth:
-            self.text(183,baseline+42,'配对码',14,SUBTLE)
+            self.text(183,baseline+42,'蓝牙专用配对码',14,SUBTLE)
         else:
             self.text(183,baseline+42,data['base'],15,SUBTLE,font='Segoe UI')
         c.configure(height=p(baseline+74))

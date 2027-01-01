@@ -1,4 +1,6 @@
 import { createServer } from 'node:http';
+import { createServer as createSocketServer } from 'node:net';
+import { once } from 'node:events';
 import { networkInterfaces } from 'node:os';
 import { randomBytes,randomInt } from 'node:crypto';
 import { readFileSync, mkdirSync } from 'node:fs';
@@ -206,7 +208,17 @@ const server=createServer(async(req,res)=>{
     catch{return json(409)}finally{busy=false}
   }catch{return json(400)}
 });
-server.on('error',e=>{console.error(e.code);process.exit(1)});
+// Roon unregisters the first controller when a second transport registers.
+function listenError(e){
+  console.error(e.code==='EADDRINUSE'?'Bedside port 17895 in use. Close the other Bedside window first.':e.code);
+  process.exit(e.code==='EADDRINUSE'?98:1);
+}
+if(bind!=='127.0.0.1'){
+  const guard=createSocketServer(socket=>socket.destroy());
+  guard.on('error',listenError);
+  await once(guard.listen(17895,'127.0.0.1'),'listening');
+}
+server.on('error',listenError);
 server.listen(17895,bind,()=>{
   const link=base+'/#'+token;
   if(process.argv.includes('--bluetooth')){
@@ -226,6 +238,7 @@ server.listen(17895,bind,()=>{
     }else require(lib).generate(link,{small:true});
   }catch{if(panel)console.log('PANEL '+JSON.stringify({base,pin,matrix:[]}))}
 });
+await once(server,'listening');
 for(;;){
   try{
     remote.port=portFromLog();

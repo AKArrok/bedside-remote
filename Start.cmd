@@ -1,7 +1,8 @@
 @echo off
-setlocal
-chcp 65001 >nul
+setlocal DisableDelayedExpansion
 cd /d "%~dp0"
+call windows\locate.cmd
+if errorlevel 1 exit /b 1
 if /i "%~1"=="manual" goto manual
 where.exe node.exe >nul 2>nul || goto node_missing
 where.exe pythonw.exe >nul 2>nul || goto python_missing

@@ -13,8 +13,9 @@ HERE = Path(__file__).resolve().parent
 BUILD = HERE / 'build'
 NODE = 'node-v22.24.0-win-x64'
 MUTAGEN = 'mutagen-1.48.1-py3-none-any.whl'
-APP = """Bedside.pyw launcher.py panel.py network.ps1 radio.py local_lyrics.py updates.mjs windows/VERSION
-server.mjs display.mjs collection.mjs devices.mjs library.mjs lyrics.mjs roon.mjs signal.mjs sleep.mjs remote.html"""
+APP = """Bedside.pyw server.mjs windows/VERSION web/remote.html
+desktop/launcher.py desktop/panel.py desktop/network.ps1 desktop/radio.py desktop/updates.mjs
+server/local_lyrics.py server/display.mjs server/collection.mjs server/devices.mjs server/library.mjs server/lyrics.mjs server/roon.mjs server/signal.mjs server/sleep.mjs"""
 
 
 def icon():
@@ -97,12 +98,12 @@ def main():
     exe = f'Bedside-Windows-x64-{version}.exe'
     subprocess.run([str(compiler),'/nologo','/codepage:65001','/main:VersionTest','/r:System.Drawing.dll',
                     '/r:System.Windows.Forms.dll','/r:System.IO.Compression.dll','/r:System.IO.Compression.FileSystem.dll',
-                    '/out:VersionTest.exe',str(HERE/'Bedside.cs'),str(HERE/'VersionTest.cs')],cwd=BUILD,check=True)
+                    '/out:VersionTest.exe',str(HERE/'Bedside.cs'),str(HERE/'RoonPaths.cs'),str(HERE/'VersionTest.cs')],cwd=BUILD,check=True)
     subprocess.run([str(BUILD/'VersionTest.exe')],cwd=BUILD,check=True)
     subprocess.run([str(compiler),'/nologo','/target:winexe','/platform:x64','/optimize+','/codepage:65001','/r:System.Drawing.dll',
                     '/r:System.Windows.Forms.dll','/r:System.IO.Compression.dll','/r:System.IO.Compression.FileSystem.dll',
                     '/win32icon:bedside.ico','/resource:bundle.zip,bundle','/resource:id.txt,id',
-                    '/out:'+exe,str(HERE/'Bedside.cs')],cwd=BUILD,check=True)
+                    '/out:'+exe,str(HERE/'Bedside.cs'),str(HERE/'RoonPaths.cs')],cwd=BUILD,check=True)
     print(BUILD/exe)
 
 

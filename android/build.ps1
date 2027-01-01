@@ -2,6 +2,7 @@ param(
     [string]$Sdk = $env:ANDROID_HOME,
     [string]$Jdk = $env:JAVA_HOME,
     [string]$BuildTools = "36.0.0",
+    [switch]$Preview,
     [switch]$Release,
     [string]$Keystore
 )
@@ -15,6 +16,8 @@ $classes = Join-Path $stage 'classes'
 $key = Join-Path $build 'local-debug.jks'
 $apk = Join-Path $build 'Bedside-debug.apk'
 $password = 'pass:android'
+if ($Preview -and $Release) { throw "Preview builds use the local debug signature" }
+if ($Preview) { $apk = Join-Path $build 'Bedside-preview.apk' }
 if ($Release) {
     if (!$Keystore -or !$env:BEDSIDE_STORE_PASSWORD) {
         throw "Release requires -Keystore and BEDSIDE_STORE_PASSWORD"
@@ -30,9 +33,17 @@ function Invoke-BuildStep([string]$program) {
 New-Item -Path $classes -ItemType Directory -Force | Out-Null
 Push-Location $stage
 try {
-    Invoke-BuildStep "$tools\aapt2.exe" compile --dir "$PSScriptRoot\res" -o resources.zip
-    Invoke-BuildStep "$tools\aapt2.exe" link -I $platform --manifest "$PSScriptRoot\AndroidManifest.xml" --java . -o app.apk resources.zip
-    $sources = Get-ChildItem "$PSScriptRoot\src" -Filter '*.java' | Select-Object -ExpandProperty FullName
+    Invoke-BuildStep "$tools\aapt2.exe" compile --dir ..\..\res -o resources.zip
+    $manifest = '..\..\AndroidManifest.xml'
+    $linkArgs = @()
+    if ($Preview) {
+        $linkArgs = @('--rename-manifest-package', 'local.bedside.remote.preview')
+        $xml = [IO.File]::ReadAllText((Join-Path $PSScriptRoot 'AndroidManifest.xml')).Replace('android:label="Bedside"', 'android:label="Bedside Preview"')
+        $manifest = 'AndroidManifest.xml'
+        [IO.File]::WriteAllText((Join-Path $stage $manifest), $xml)
+    }
+    Invoke-BuildStep "$tools\aapt2.exe" link -I $platform --manifest $manifest @linkArgs --java . -o app.apk resources.zip
+    $sources = Get-ChildItem "$PSScriptRoot\src" -Recurse -Filter '*.java' | Select-Object -ExpandProperty FullName
     Invoke-BuildStep "$Jdk\bin\javac.exe" -encoding UTF-8 --release 8 -classpath $platform -d $classes @sources 'local\bedside\remote\R.java'
     Invoke-BuildStep "$Jdk\bin\jar.exe" cf classes.jar -C $classes .
     Invoke-BuildStep $java -cp "$tools\lib\d8.jar" com.android.tools.r8.D8 --min-api 26 --lib $platform --output . classes.jar

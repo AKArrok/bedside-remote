@@ -22,6 +22,9 @@ public final class MainActivity extends Activity {
     private CheckBox remember;
     private String radioHost;
     private boolean checkedAuto;
+    private String installed,available;
+    private boolean checking,manualCheck;
+    private TextView updateLink,detailUpdate;
     private EditText ip,pin;
     private String signature="";
     private final ServiceConnection connection=new ServiceConnection(){
@@ -124,6 +127,12 @@ public final class MainActivity extends Activity {
         mark.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);mark.setClickable(false);mark.setFocusable(false);
         mark.color(ACCENT);brand.addView(mark,dp(26),dp(36));
         label(brand,"  Bedside",22,WHITE).setLetterSpacing(-.03f);
+        try{installed=getPackageManager().getPackageInfo(getPackageName(),0).versionName;}
+        catch(android.content.pm.PackageManager.NameNotFoundException e){throw new IllegalStateException(e);}
+        updateLink=label(brand,"",14,ACCENT);
+        updateLink.setLayoutParams(new LinearLayout.LayoutParams(0,dp(48),1));
+        updateLink.setGravity(Gravity.END|Gravity.CENTER_VERTICAL);
+        updateLink.setOnClickListener(v->checkUpdate(true));
         ImageView hero=new Sleeve(this,17);
         hero.setImageBitmap(mural());hero.setScaleType(ImageView.ScaleType.CENTER_CROP);
         hero.setBackground(surface(INK));hero.setClipToOutline(true);
@@ -156,6 +165,49 @@ public final class MainActivity extends Activity {
         player.setVisibility(View.GONE);
         player.setLayoutParams(new LinearLayout.LayoutParams(-1,-2,1));
         panels=new Panels(this,player);
+        checkUpdate(false);
+    }
+    void detailUpdate(TextView link){
+        detailUpdate=link;
+        renderUpdate();
+    }
+    private void renderUpdate(){
+        String text=available!=null?"更新 "+available+" ↗":checking&&manualCheck?"检查中…":"检查更新";
+        updateLink.setText(text);
+        updateLink.setContentDescription("Bedside "+installed+"，"+text);
+        if(detailUpdate!=null)detailUpdate.setText(text+"   ·   当前版本 "+installed);
+    }
+    void checkUpdate(boolean manual){
+        if(available!=null){openUpdate();return;}
+        manualCheck|=manual;
+        if(checking){renderUpdate();return;}
+        checking=true;
+        renderUpdate();
+        new Thread(()->{
+            String latest=null;
+            try{latest=Updates.check();}
+            catch(java.io.IOException|org.json.JSONException ignored){}
+            String result=latest;
+            runOnUiThread(()->{
+                if(isDestroyed()||isFinishing())return;
+                boolean show=manualCheck;
+                checking=manualCheck=false;
+                if(result!=null&&Updates.newer(result,installed))available=result;
+                renderUpdate();
+                if(!show)return;
+                if(available!=null)openUpdate();
+                else new android.app.AlertDialog.Builder(this).setTitle("Bedside "+installed)
+                    .setMessage(result==null?"无法检查更新，请检查网络后重试。":"已是最新版")
+                    .setPositiveButton("知道了",null).show();
+            });
+        },"Bedside updates").start();
+    }
+    private void openUpdate(){
+        try{startActivity(new Intent(Intent.ACTION_VIEW,android.net.Uri.parse(Updates.page(available))));}
+        catch(ActivityNotFoundException e){
+            new android.app.AlertDialog.Builder(this).setMessage("请用浏览器打开 "+Updates.page(available))
+                .setPositiveButton("知道了",null).show();
+        }
     }
     private LinearLayout rowMethods(){
         LinearLayout row=column(form);
@@ -275,6 +327,7 @@ public final class MainActivity extends Activity {
         bindService(new Intent(this,RemoteService.class),connection,BIND_AUTO_CREATE);
     }
     @Override protected void onStop(){
+        manualCheck=false;
         panels.hide();
         if(remote!=null)remote.listener=null;
         remote=null;connect.setEnabled(false);link.setEnabled(false);

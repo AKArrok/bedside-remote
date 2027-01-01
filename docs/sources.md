@@ -67,3 +67,15 @@
 - [T1 · Roon Labs · Transport](https://github.com/RoonLabs/node-roon-api-transport/blob/master/lib.js) · 官方接口
 - [T2 · Roon Labs · Browse](https://github.com/RoonLabs/node-roon-api-browse/blob/master/lib.js) · 官方接口
 - [T3 · Roon Labs · Image](https://github.com/RoonLabs/node-roon-api-image/blob/master/lib.js) · 官方接口
+
+## Windows 0.11.7 的路径定位
+
+| 一手资料 | 采用的做法与边界 |
+| --- | --- |
+| [Microsoft PowerToys Run · Program Plugin](https://github.com/microsoft/PowerToys/blob/main/doc/devdocs/modules/launcher/plugins/program.md#win32program) | Win32 索引覆盖个人和公共桌面、开始菜单、注册表与 PATH，并按程序和路径去重。Bedside 只寻找 Roon，按优先级命中即停，读取指定快捷方式的目标，不执行快捷方式、不遍历 PATH 或整盘，也不常驻监控。 |
+| [Selenium Manager · detect_browser_path](https://github.com/SeleniumHQ/selenium/blob/trunk/rust/src/lib.rs#L405-L470) | 按平台、通道和已知位置探测，规范化路径。Bedside 分开处理「找到可执行文件」和「版本符合要求」。已失效的路径可跳过，选定程序后版本有误就停止，不下载或替换 Roon。 |
+| [OBS · load_libvlc_module](https://github.com/obsproject/obs-studio/blob/master/plugins/vlc-video/vlc-video-plugin.c#L139-L213) | Windows 版从注册表 InstallDir 定位 libvlc.dll，确认加载成功再启用功能。Bedside 也用安装记录缩小范围，只检查 Roon.exe、VERSION 和指定构建的 DLL 是否存在，不加载第三方 DLL。 |
+| [Roon · Watched folders](https://help.roonlabs.com/portal/en/kb/articles/faq-what-s-a-watched-folder) | 音乐目录由 Roon 的 Storage 设置管理。沿用已启用的本地目录，避免用户重复配置。官方没有在这里承诺内部存储记录的格式。 |
+| [Roon · Database location](https://help.roonlabs.com/portal/en/kb/articles/database-location) | Windows 的 Roon 或 RoonServer 数据目录位于当前用户本地应用数据下。官方要求复制、移动或**访问**数据库前先关闭 Server。只读也须遵守。Bedside 不在运行中遍历 Database，不写入或备份它。 |
+
+Build 795 的数字构建子目录、`loc_*` 和日志中的 `[zoneplayer] Playing:` 来自本机观察。自定义安装按同一根目录推导日志与存储位置，缺失时不借用另一份安装的数据。该约定没有覆盖远端 Core 或单独安装的 Roon Server。

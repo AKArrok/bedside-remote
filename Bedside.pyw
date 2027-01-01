@@ -8,9 +8,8 @@ import sys
 import threading
 import tkinter as tk
 from tkinter import ttk, messagebox
-from panel import PairingPanel, BG, UI, TEXT, SUBTLE, ACCENT, WARN, GREEN
-from pathlib import Path
-import launcher
+from desktop.panel import PairingPanel, BG, UI, TEXT, SUBTLE, ACCENT, WARN, GREEN
+from desktop import launcher
 
 radio = sys.argv[1:] == ['127.0.0.1', '--bluetooth']
 auto = sys.argv[1:] == ['--auto']
@@ -63,6 +62,9 @@ def button(parent,text,command,primary=False):
     btn.pack(pady=5,fill='x')
     return btn
 
+def background(task,*args):
+    threading.Thread(target=task,args=args,daemon=True).start()
+
 def clear_options():
     for widget in options.winfo_children():
         widget.destroy()
@@ -90,7 +92,7 @@ def setup(manual=False):
             target.put(('error', str(exc)))
         except (ValueError, OSError, subprocess.SubprocessError):
             target.put(('error', '无法读取网络，请检查 Windows PowerShell 和 Node.js'))
-    threading.Thread(target=detect,args=(events,),daemon=True).start()
+    background(detect,events)
 
 def problem(reason):
     screen('启动未完成',reason,WARN)
@@ -137,20 +139,22 @@ def connect(card,ip,running):
     global current
     current = (card,ip)
     screen('Bedside','正在连接 Roon…')
+    roots = None
     if not running:
         try:
-            launcher.start_roon()
+            roots = launcher.start_roon()
         except OSError:
-            status.configure(text='请打开电脑上的 Roon')
+            problem('无法启动已检查的 Roon，请检查安装位置并重启 Bedside')
+            return
     try:
-        start_service([card['address'],'--managed',ip])
+        start_service([card['address'],'--managed',ip], roots)
     except OSError:
         problem('无法启动 Node.js，请检查安装')
 
 def request_access():
     panel.message('请确认 Windows 临时放行')
     panel.settings.configure(text='连接设置',command=settings)
-    threading.Thread(target=launcher.permit,args=(proc.pid,*current,events),daemon=True).start()
+    background(launcher.permit,proc.pid,*current,events)
 
 def show_panel():
     form.pack_forget()
@@ -178,13 +182,17 @@ def monitor(child, target):
         target.put(line.strip())
     target.put('stopped')
 
-def start_service(args):
+def start_service(args, roots=None):
     global proc
+    env = os.environ.copy()
+    env.pop('BEDSIDE_MUSIC_ROOTS', None)
+    if roots:
+        env['BEDSIDE_MUSIC_ROOTS'] = roots
     proc = subprocess.Popen([launcher.NODE,'server.mjs',*args],
-        cwd=Path(__file__).resolve().parent, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+        cwd=launcher.ROOT, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
         stdin=subprocess.PIPE if auto else None,
         text=True,encoding='utf8',creationflags=subprocess.CREATE_NO_WINDOW)
-    threading.Thread(target=monitor,args=(proc,events),daemon=True).start()
+    background(monitor,proc,events)
 
 def refresh_status():
     if online:
@@ -221,7 +229,7 @@ def check_release(manual=True):
             release_results.put((True, launcher.newer_release()))
         except (OSError, ValueError, subprocess.SubprocessError):
             release_results.put((False, None))
-    threading.Thread(target=lookup, daemon=True).start()
+    background(lookup)
 
 def finish_release_check():
     global checking, open_after_check, available
@@ -251,9 +259,9 @@ def update():
             panel.display(json.loads(line[6:]), radio)
             show_panel()
             if radio:
-                from radio import serve
+                from desktop.radio import serve
                 panel.message('正在启动蓝牙…')
-                threading.Thread(target=serve,args=(events,),daemon=True).start()
+                background(serve,events)
             elif auto:
                 request_access()
         elif auto and line in ('permitted','declined','failed','ended') and proc.poll() is None:

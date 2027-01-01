@@ -8,11 +8,17 @@ Windows 10/11 x64 上双击 EXE 即可。Roon 由用户自行安装并授权。�
 
 ## 启动前检查
 
-EXE 每次先查找 `%LOCALAPPDATA%\Roon\Application\Roon.exe`。若找不到，读取上次验证成功的本机路径。两处均未找到时，普通启动会弹出[目录选择窗口](../docs/manual.md#选择-roon-安装目录)，可浏览或粘贴路径。支持 Roon 根目录和直接包含 `Roon.exe` 的目录。仅支持本机安装，不接受网络共享路径。
+以下说明适用于 Windows 0.11.7 本地构建，公开下载仍为 0.11.6。[RoonPaths.cs](RoonPaths.cs) 供 EXE 和三个源码入口共用。按顺序查找，命中后立即校验。
 
-找到程序后，读取同目录的 `VERSION`，核对构建编号 `100800795`、显示版本 `1.8 (build 795) stable` 和发布通道 `stable`，再检查对应的 `RoonApp.dll`。默认安装版本不匹配时直接停止，不会改用其他位置。取消或检查失败时，不解压、不启动服务、不申请防火墙权限。
+1. 当前 Windows 会话的 Roon 进程。同一路径的多个进程视为同一安装，路径冲突或无法核实正在运行的程序时停止。
+2. 上次手动选中并验证的路径，然后是当前用户的默认安装 `%LOCALAPPDATA%\Roon\Application`。
+3. 用户和计算机的 App Paths、卸载记录 InstallLocation，含机器级 32 位视图。数字构建子目录会回到启动器所在层级。
+4. 个人和公共开始菜单、桌面下的 Roon.lnk 或 `Roon\Roon.lnk`。只读目标路径，不执行快捷方式。
+5. 未命中时显示[目录选择窗口](../docs/manual.md#选择-roon-安装目录)。仅接受本机固定盘或可移动盘。静默检查不会打开窗口。
 
-检查通过的自定义目录保存在 `%LOCALAPPDATA%\Bedside\data\roon-directory.txt`，启动器会使用此目录启动 Roon。读取端口和信号路径时先查所选 Roon 根目录的 `Logs`，缺少日志时回到当前用户的默认日志路径。每次启动都会重新验证。仅检查本机桌面版安装，不验证独立 Roon Server 或远端 Core。
+找到程序后，读取同目录的 `VERSION`，核对构建编号 `100800795`、显示版本 `1.8 (build 795) stable` 和发布通道 `stable`，再检查对应的 `RoonApp.dll`。选定的程序版本不符或无法验证时立即停止，不会继续寻找另一个版本。取消或检查失败时，不解压、不启动服务、不申请防火墙权限。
+
+手选目录通过检查后尝试保存在 `%LOCALAPPDATA%\Bedside\data\roon-directory.txt`，启动器会使用此目录启动 Roon。启动器目录名为 Application 时取其上一级作为根目录，其他布局直接取启动器目录。端口、信号和本地歌词共用根目录下的 `Logs/Roon_log.txt`。缺少日志时使用原有默认端口 9100，不跨安装查找日志或数据库。每次启动都会重新验证。仅检查本机桌面版安装，不验证独立 Roon Server 或远端 Core。
 
 ## 检查 Bedside 更新
 
@@ -44,7 +50,7 @@ New-Item -ItemType Directory -Force -Path $packages | Out-Null
 curl.exe -fL https://nodejs.org/dist/v22.24.0/node-v22.24.0-win-x64.zip -o "$packages/node-v22.24.0-win-x64.zip"
 python -m pip download --only-binary=:all: --no-deps --dest $packages mutagen==1.48.1
 python windows/build.py --python $runtime --packages $packages
-$exe = (Get-Item windows/build/Bedside-Windows-x64-0.11.6.exe).FullName
+$exe = (Get-Item windows/build/Bedside-Windows-x64-0.11.7.exe).FullName
 (Start-Process -FilePath $exe -ArgumentList '--check' -Wait -PassThru).ExitCode
 Get-FileHash $exe -Algorithm SHA256
 ```
@@ -53,4 +59,4 @@ Get-FileHash $exe -Algorithm SHA256
 
 发布新版时同步修改 `windows/VERSION` 和 `Bedside.cs` 的 AssemblyVersion，构建会检查两者是否一致。
 
-构建时自动运行 [VersionTest.cs](VersionTest.cs)，用临时目录模拟版本变更、缺失文件和已有用户数据。
+构建时自动运行 [VersionTest.cs](VersionTest.cs)，用临时目录模拟版本变更、缺失文件和已有用户数据。可另行运行 `windows/build/VersionTest.exe --dialog` 自动测试真实手选窗口。参见[设计依据](../docs/sources.md#windows-0117-的路径定位)和[离线验证](../docs/verification.md#windows-0117-本地构建)。

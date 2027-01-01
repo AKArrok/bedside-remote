@@ -1,10 +1,16 @@
-# Bedside 安卓遥控 · 0.11.6
+# Bedside 安卓遥控 · 0.11.7 本地预览
 
 > **适用版本**　Windows 本机的 **Roon 1.8（Build 795，Stable）**。下载或配对前，在 Roon「设置 → 关于」中核对 Core 的构建号。其他版本兼容性未确认。[查看判断方法](../docs/manual.md#检查-roon-版本)
 
 Android 8.0 及以上。电脑仍负责解码和播放。客户端提供原生操作页、锁屏与通知栏控制，可与移动网页同时使用。
 
 随机、循环、收藏、定时、续播和入队等操作成功后，直接查看按钮、倒计时或队列状态。操作失败时仍会提示原因。
+
+## 检查安卓更新
+
+已公开的 0.11.6 没有应用内更新入口。0.11.7 在连接页右上角和「播放详情」中提供「检查更新」。打开应用时会在后台查询 GitHub 最近 10 个发布记录，只提示包含同版本 `Bedside-Android-版本号.apk` 的正式版。检查不会发送配对码、电脑地址、设备密钥或曲目信息。检查失败仍能使用局域网遥控。
+
+发现新版时，点更新按钮会打开该版本的 [GitHub 发布页](https://github.com/AKArrok/bedside-remote/releases)，由你决定是否下载和安装。请使用和已装应用包名、签名相同的版本。调试签名与发布签名不同，不能相互覆盖。若系统拒绝覆盖，请先核对来源，避免卸载后丢失配对。
 
 ## 保存连接与蓝牙
 
@@ -37,9 +43,9 @@ Android 8.0 及以上。电脑仍负责解码和播放。客户端提供原生�
 
 ## 架构和权限
 
-- [RemoteService](src/RemoteService.java) 用 Android 原生 MediaSession 发布远程播放状态和缩略封面，封面缺失时使用应用内绘制的图案，使用固定音量模式，不调用本机音频播放器。播放状态前台约每 1.2 秒、后台约每 2.5 秒更新，超过 6.5 秒未刷新时不接受控制。
+- [RemoteService](src/playback/RemoteService.java) 用 Android 原生 MediaSession 发布远程播放状态和缩略封面，封面缺失时使用应用内绘制的图案，使用固定音量模式，不调用本机音频播放器。播放状态前台约每 1.2 秒、后台约每 2.5 秒更新，超过 6.5 秒未刷新时不接受控制。
 - [前台服务类型](https://developer.android.com/develop/background-work/services/fgs/service-types) 为 connectedDevice，用来保持与外部电脑的网络通信。声明 CHANGE_NETWORK_STATE 以满足该类型的许可要求，程序不切换或修改用户网络。应用不需要麦克风、存储、相机或定位权限。
-- [Bridge](src/Bridge.java) 访问已配对电脑的遥控接口。[NowPlaying](src/NowPlaying.java) 负责自适应播放页和手势，[Panels](src/Panels.java) 管理底部面板，网络请求和封面解码在后台线程执行。界面、锁屏、后台保持连接与按键实际路由仍需真机验证。
+- [Bridge](src/connection/Bridge.java) 访问已配对电脑的遥控接口。[NowPlaying](src/ui/NowPlaying.java) 负责自适应播放页和手势，[Panels](src/ui/Panels.java) 管理底部面板，网络请求和封面解码在后台线程执行。界面、锁屏、后台保持连接与按键实际路由仍需真机验证。
 
 ## 构建和测试
 
@@ -47,12 +53,18 @@ Android 8.0 及以上。电脑仍负责解码和播放。客户端提供原生�
 
 ```powershell
 .\build.ps1
-javac --release 8 -encoding UTF-8 -d build/test src/Bridge.java src/TimerInput.java test/BridgeTest.java
+javac --release 8 -encoding UTF-8 -d build/test src/connection/Bridge.java src/playback/TimerInput.java test/BridgeTest.java
 java -cp build/test local.bedside.remote.BridgeTest
 ```
 
 构建脚本生成并验证 build/Bedside-debug.apk。首次构建会生成本地调试签名文件，后续构建复用。调试包只供本机开发和个人测试，请勿将调试签名用于发布。JVM 测试使用模拟的 HTTP 连接，覆盖配对、请求、重定向、过期状态和失败不重试，不模拟安卓系统。
 
+
+### 并排验证
+
+执行 `.\build.ps1 -Preview` 可生成本地调试签名的 `build/Bedside-preview.apk`。预览版应用名为 Bedside Preview，包名为 `local.bedside.remote.preview`，可与原版共存，使用独立的偏好和密钥。它不能覆盖普通版，也不用于公开发布。预览构建只改变包名和应用标签。
+
+[UpdatesTest.java](test/UpdatesTest.java) 在安卓运行时使用系统 JSON 解析器，覆盖不同平台资产、上传状态、预发布、版本排序和目标地址。编译 `src/Updates.java`、`src/connection/Bridge.java` 和测试类后用 D8 打包，通过 `app_process` 运行 `local.bedside.remote.UpdatesTest`。默认只跑固定样例，追加 `--live` 会查询 GitHub。
 
 ### 发布签名
 

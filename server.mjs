@@ -1,23 +1,22 @@
 import { createServer } from 'node:http';
 import { networkInterfaces } from 'node:os';
 import { randomBytes,randomInt } from 'node:crypto';
-import { readFileSync, existsSync, mkdirSync } from 'node:fs';
+import { readFileSync, mkdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname,join } from 'node:path';
 import { createRequire } from 'node:module';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { Remote,actions,portFromLog,capabilities } from './roon.mjs';
-import { SleepTimers,durations,maxMinutes,maxTracks,canCount } from './sleep.mjs';
-import { readSignal } from './signal.mjs';
-import { resolveLyrics } from './lyrics.mjs';
-import { Library } from './library.mjs';
-import { Devices } from './devices.mjs';
-import { RoonDisplay } from './display.mjs';
-import { Collection } from './collection.mjs';
+import { Remote,actions,portFromLog,trackText,capabilities,dataDirectory } from './server/roon.mjs';
+import { SleepTimers,durations,maxMinutes,maxTracks,canCount } from './server/sleep.mjs';
+import { readSignal } from './server/signal.mjs';
+import { resolveLyrics } from './server/lyrics.mjs';
+import { Library } from './server/library.mjs';
+import { Devices } from './server/devices.mjs';
+import { Collection } from './server/collection.mjs';
+import { RoonDisplay } from './server/display.mjs';
 
 const root=dirname(fileURLToPath(import.meta.url));
-const home=join(root,'../../work/local');
-const directory=process.env.BEDSIDE_DATA_DIR || (existsSync(join(home,'bedside.json'))?home:join(root,'.local'));
+const directory=dataDirectory(root);
 const emulator=process.argv[2]==='--emulator';
 const profile=emulator?join(directory,'emulator'):directory;
 if(emulator)mkdirSync(profile,{recursive:true});
@@ -68,8 +67,7 @@ function snapshot(){
   const zones=remote.zones.map(z=>({
     id:z.zone_id, name:z.display_name, state:z.state,
     favorite:collection&&!collection.unavailable?collection.favorite(z):null,
-    title:z.now_playing?.three_line?.line1||z.now_playing?.two_line?.line1||z.now_playing?.one_line?.line1||'',
-    artist:z.now_playing?.three_line?.line2||z.now_playing?.two_line?.line2||'',
+    ...trackText(z.now_playing),
     album:z.now_playing?.three_line?.line3||'',art:z.now_playing?.image_key||'',
     length:z.now_playing?.length,position:z.now_playing?.seek_position,
     actions:actions.filter(a=>z['is_'+a+'_allowed']),
@@ -87,7 +85,7 @@ const server=createServer(async(req,res)=>{
   if(req.headers.host!==base.slice(7))return json(403);
   if(phone&&![phone,bind].includes(req.socket.remoteAddress))return json(403);
   if(req.url==='/'&&req.method==='GET'){
-    res.writeHead(200,{'Content-Type':'text/html; charset=utf-8'});return res.end(readFileSync(join(root,'remote.html')));
+    res.writeHead(200,{'Content-Type':'text/html; charset=utf-8'});return res.end(readFileSync(join(root,'web/remote.html')));
   }
   if(req.url==='/pair'&&req.method==='POST'&&req.headers.origin===base){
     attempts=attempts.filter(t=>Date.now()-t<60000);
@@ -113,14 +111,12 @@ const server=createServer(async(req,res)=>{
     if(remote.status!=='ready'||!collection||collection.unavailable)return json(503);
     return json(200,collection.list());
   }
-  if(req.method==='GET'&&req.url.startsWith('/signal/')){
-    const zone=remote.zones.find(z=>req.url==='/signal/'+encodeURIComponent(z.zone_id));
+  const zoneRoute=req.method==='GET'&&req.url.match(/^\/(signal|queue)\/(.*)$/);
+  if(zoneRoute){
+    const [,route,key]=zoneRoute;
+    const zone=remote.zones.find(z=>key===encodeURIComponent(z.zone_id));
     if(!zone||remote.status!=='ready')return json(404);
-    return json(200,{path:readSignal(remote.zones,zone.zone_id)});
-  }
-  if(req.method==='GET'&&req.url.startsWith('/queue/')){
-    const zone=remote.zones.find(z=>req.url==='/queue/'+encodeURIComponent(z.zone_id));
-    if(!zone||remote.status!=='ready')return json(404);
+    if(route==='signal')return json(200,{path:readSignal(remote.zones,zone.zone_id)});
     try{return json(200,{items:await remote.queue(zone.zone_id)})}
     catch{return json(502)}
   }
@@ -164,7 +160,9 @@ const server=createServer(async(req,res)=>{
       if(!track||z?.track!==track)return json(409);
       const {title,artist,album,length}=z;
       try{
-        const lyrics=display.lyrics(z)??await resolveLyrics({title,artist,album,length},input.online===true);
+        const zone=z.outputs.length===1 && remote.zones.flatMap(item=>item.outputs||[])
+          .filter(output=>output.display_name===z.outputs[0]).length===1 ? z.outputs[0] : '';
+        const lyrics=display.lyrics(z)??await resolveLyrics({title,artist,album,length,zone},input.online===true);
         if(!remote.zones.some(item=>item.zone_id===id&&capabilities(item).track===track))return json(409);
         return json(200,{track,...lyrics});
       }catch{return json(502)}

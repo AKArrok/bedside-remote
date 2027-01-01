@@ -13,11 +13,15 @@
 
 [下载 Windows x64 单文件 EXE](https://github.com/AKArrok/bedside-remote/releases/download/v0.11.6/Bedside-Windows-x64-0.11.6.exe) · [下载 Android APK](https://github.com/AKArrok/bedside-remote/releases/download/v0.11.6/Bedside-Android-0.11.6.apk) · [版本说明与校验值](https://github.com/AKArrok/bedside-remote/releases/tag/v0.11.6) · [使用手册](docs/manual.md)
 
+**本地构建 Windows 0.11.7**　上面的公开下载仍是 0.11.6。新版 EXE 和三个 CMD 入口会先找正在运行的 Roon，再查已选位置、默认安装、注册表和快捷方式。只有都找不到时才需要选择安装目录。公开安卓包仍为 0.11.6。[Android 0.11.7 本地预览版](android/README.md#检查安卓更新)新增了独立的安卓更新检查，可与原版并排安装。[查看定位与验证结果](docs/verification.md#windows-0117-本地构建)
+
 <p align="center">
   <img src="docs/images/android-demo.png" height="420" alt="Bedside 安卓播放页，使用虚构曲目演示封面、进度和控制键">
   &nbsp;&nbsp;&nbsp;
   <img src="docs/images/windows.png" height="420" alt="Windows 配对窗口，展示无效的示例二维码和六位码">
 </p>
+
+**本地构建 Windows 0.11.7**　上面的公开下载仍是 0.11.6。新版 EXE 和三个 CMD 入口会先找正在运行的 Roon，再查已选位置、默认安装、注册表和快捷方式。只有都找不到时才需要选择安装目录。公开安卓包仍为 0.11.6。[Android 0.11.7 本地预览版](android/README.md#检查安卓更新)新增了独立的安卓更新检查，可与原版并排安装。[查看定位与验证结果](docs/verification.md#windows-0117-本地构建)
 
 <p align="center"><sub>安卓播放页为 0.9 演示截图，当前版底栏增加了歌词。电脑端配对信息仅作示例。</sub></p>
 
@@ -61,7 +65,7 @@
 
 - 局域网使用明文 HTTP。仅在可信专用网络中使用，不要将端口映射到公网或分享配对码、二维码和会话链接。一键启动时临时放行仅限选中的专用网卡、电脑地址和指定手机地址的 TCP 17895，关闭窗口会撤销本次规则。
 - Roon 授权、设备公钥、收藏和网络设置留在电脑。安卓私钥保存在 Android Keystore 中。请勿上传 `.local`、私人曲库或带有真实连接信息的截图。
-- **歌词跟随 Roon 的曲库设置。** Bedside 自动读取 Roon「设置 → 存储空间」中已启用的本地音乐目录，无需重新选择。打开歌词或在歌词页切歌时，若本地未匹配，会将当前歌名、艺人、专辑和时长发给 [LRCLIB](https://lrclib.net/docs)。不会上传音频或目录路径。
+- **歌词跟随 Roon 的曲库设置。** Windows 0.11.7 可根据播放日志定位本地音乐。若由 Bedside 启动 Roon，还会在启动前读取已启用的本地目录，无需重新选择。[设置和刷新方法](docs/manual.md#歌词)。打开歌词或在歌词页切歌时，若本地未匹配，会将当前歌名、艺人、专辑和时长发给 [LRCLIB](https://lrclib.net/docs)。不会上传音频或目录路径。
 - 本项目为独立开发的第三方遥控器，需自行安装和授权 Roon。[版本核对方法](docs/manual.md#检查-roon-版本)和[实际测试范围](docs/verification.md)可帮助判断兼容性。蓝牙直连仍处于实验阶段。
 
 ## 开发与验证

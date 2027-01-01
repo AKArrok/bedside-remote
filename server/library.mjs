@@ -1,4 +1,4 @@
-import { randomBytes } from 'node:crypto';
+import { createHash,randomBytes } from 'node:crypto';
 import { browseService } from './roon.mjs';
 
 const pageSize=40;
@@ -66,8 +66,9 @@ export class Library {
       const action=kind(item);
       if(!action)continue;
       const index=offset+i;
+      const image=this.thumbnail(this.page.revision,index);
       rows.push({index,action,title:item.title,subtitle:item.subtitle||'',initial:initial(item.title),
-        thumbnail:!!this.thumbnail(this.page.revision,index)});
+        thumbnail:!!image,thumbId:image?createHash("sha256").update(image).digest("base64url").slice(0,16):undefined});
     }
     return rows;
   }

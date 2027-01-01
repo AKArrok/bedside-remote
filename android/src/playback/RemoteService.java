@@ -17,10 +17,37 @@ public final class RemoteService extends Service {
     private final LocalBinder binder=new LocalBinder();
     private final ExecutorService images=Executors.newSingleThreadExecutor();
     private volatile int coverEpoch;
+    private final android.util.LruCache<String,Bitmap> covers=new android.util.LruCache<String,Bitmap>(12*1024*1024){
+        protected int sizeOf(String key,Bitmap image){return image.getAllocationByteCount();}
+    };
+    final android.util.LruCache<String,Bitmap> thumbs=new android.util.LruCache<>(64);
+    // Serialize full-size fetches so playback, preloading and album pages share one download.
+    private Bitmap fetchArt(Bridge client,String key){
+        if(key.isEmpty()||bridge!=client)return null;
+        Bitmap hit=covers.get(key);
+        if(hit!=null)return hit;
+        try{
+            Bitmap image=Sleeve.decode(client.cover(key),1600);
+            if(image!=null&&bridge==client)covers.put(key,image);
+            return image;
+        }catch(Exception ignored){return null;}
+    }
+    void requestArt(String key,java.util.function.Consumer<Bitmap> onReady){
+        if(key.isEmpty()||bridge==null)return;
+        Bitmap hit=covers.get(key);
+        if(hit!=null){if(onReady!=null)onReady.accept(hit);return;}
+        Bridge client=bridge;
+        int epoch=coverEpoch;
+        images.execute(()->{
+            if(onReady==null&&epoch!=coverEpoch)return;
+            Bitmap image=fetchArt(client,key);
+            if(onReady!=null&&image!=null)main.post(()->{if(bridge==client)onReady.accept(image);});
+        });
+    }
     private String coverKey="";
     private Bitmap artwork,thumbnail;
     Bitmap artwork(){return artwork;}
-    boolean loadingCover(){return thumbnail==null&&!coverKey.isEmpty();}
+    boolean loadingCover(){return artwork==null&&thumbnail==null&&!coverKey.isEmpty();}
     private MediaSession session;
     private NotificationManager notifications;
     private volatile Bridge bridge;
@@ -253,17 +280,13 @@ public final class RemoteService extends Service {
         String key=zone==null?"":zone.optString("art");
         String identity=zone==null?"":selected+"|"+key;
         if(coverKey.equals(identity))return;
-        coverKey=identity;artwork=null;thumbnail=null;
+        coverKey=identity;artwork=covers.get(key);thumbnail=null;
         final int epoch=++coverEpoch;
         final Bridge client=bridge;
         if(zone==null||client==null)return;
         images.execute(()->{
             if(epoch!=coverEpoch)return;
-            Bitmap result=null;
-            try{
-                if(!key.isEmpty())result=Sleeve.decode(client.cover(key),1600);
-            }catch(Exception ignored){}
-            final Bitmap actual=result;
+            final Bitmap actual=fetchArt(client,key);
             Bitmap source=actual==null?BlueHour.create():actual;
             float ratio=Math.min(1f,320f/Math.max(source.getWidth(),source.getHeight()));
             Bitmap small=Bitmap.createScaledBitmap(source,Math.max(1,Math.round(source.getWidth()*ratio)),
@@ -310,6 +333,7 @@ public final class RemoteService extends Service {
     }
     private void stop(String reason){
         if(bridge!=null)bridge.close();
+        covers.evictAll();thumbs.evictAll();
         sequence++;bridge=null;selected="";busy=false;commanding=false;failures=0;
         api=0;libraryStatus="";version="";preferred="";
         main.removeCallbacks(poll);

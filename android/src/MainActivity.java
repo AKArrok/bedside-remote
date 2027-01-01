@@ -14,8 +14,9 @@ public final class MainActivity extends Activity {
     private static final int ACCENT=0xff80daee, INK=0xff062028, WHITE=0xfff3f5f7, MUTED=0xffa8bbc0;
     RemoteService remote;
     private Panels panels;
-    private LinearLayout root,form,player,choices,entry;
-    private ScrollView scroll;
+    private LinearLayout form,player,choices;
+    private ScrollView entry;
+    private FrameLayout viewport;
 
     private TextView status;
     private Button connect,link,reconnect,bluetooth;
@@ -62,7 +63,7 @@ public final class MainActivity extends Activity {
     }
     Bitmap mural(){return BlueHour.create();}
     void atmosphere(int tint,boolean dim){
-        if(dim){scroll.setBackgroundColor(0xff080808);return;}
+        if(dim){viewport.setBackgroundColor(0xff080808);return;}
         // Keep the brightest pool of colour behind the sleeve, away from the controls.
         Bitmap light=Bitmap.createBitmap(64,120,Bitmap.Config.ARGB_8888);
         Canvas canvas=new Canvas(light);
@@ -72,7 +73,7 @@ public final class MainActivity extends Activity {
             new float[]{0,.35f,1},Shader.TileMode.CLAMP));
         canvas.drawPaint(p);
         android.graphics.drawable.BitmapDrawable backdrop=new android.graphics.drawable.BitmapDrawable(getResources(),light);
-        backdrop.setFilterBitmap(true);scroll.setBackground(backdrop);
+        backdrop.setFilterBitmap(true);viewport.setBackground(backdrop);
     }
     android.graphics.drawable.Drawable press(int color,int radius){
         GradientDrawable base=surface(color),mask=surface(Color.WHITE);
@@ -102,27 +103,22 @@ public final class MainActivity extends Activity {
         getWindow().setStatusBarColor(Color.TRANSPARENT);
         getWindow().setNavigationBarColor(0xff060c0e);
         if(Build.VERSION.SDK_INT>=30)getWindow().setDecorFitsSystemWindows(false);
-        scroll=new ScrollView(this){
-            @Override protected void onMeasure(int width,int height){
-                if(panels!=null)panels.viewport(MeasureSpec.getSize(width)-getPaddingLeft()-getPaddingRight(),
-                    MeasureSpec.getSize(height)-getPaddingTop()-getPaddingBottom());
-                super.onMeasure(width,height);
-            }
-        };
+        viewport=new FrameLayout(this);
         atmosphere(0xff174352,false);
-        scroll.setFillViewport(true);scroll.setVerticalScrollBarEnabled(false);
-        scroll.setOnApplyWindowInsetsListener((v,insets)->{
+        viewport.setOnApplyWindowInsetsListener((v,insets)->{
             v.setPadding(insets.getSystemWindowInsetLeft(),insets.getSystemWindowInsetTop(),
                 insets.getSystemWindowInsetRight(),insets.getSystemWindowInsetBottom());
             return insets;
         });
-        root=column(null);root.setGravity(Gravity.CENTER_HORIZONTAL);
-        scroll.addView(root);
-        setContentView(scroll);
-        entry=column(root);
+        setContentView(viewport);
+        entry=new ScrollView(this);
+        entry.setFillViewport(true);entry.setVerticalScrollBarEnabled(false);
+        viewport.addView(entry);
+        LinearLayout setup=column(null);
+        entry.addView(setup);
         int gap=dp(26);
-        entry.setPadding(gap,dp(20),gap,dp(22));
-        LinearLayout brand=column(entry);brand.setOrientation(LinearLayout.HORIZONTAL);brand.setGravity(Gravity.CENTER_VERTICAL);
+        setup.setPadding(gap,dp(20),gap,dp(22));
+        LinearLayout brand=column(setup);brand.setOrientation(LinearLayout.HORIZONTAL);brand.setGravity(Gravity.CENTER_VERTICAL);
         Icon mark=new Icon(this,"mark","",24,()->{});
         mark.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);mark.setClickable(false);mark.setFocusable(false);
         mark.color(ACCENT);brand.addView(mark,dp(26),dp(36));
@@ -137,11 +133,11 @@ public final class MainActivity extends Activity {
         hero.setImageBitmap(mural());hero.setScaleType(ImageView.ScaleType.CENTER_CROP);
         hero.setBackground(surface(INK));hero.setClipToOutline(true);
         LinearLayout.LayoutParams banner=new LinearLayout.LayoutParams(-1,Math.min(dp(178),getResources().getDisplayMetrics().heightPixels/5));
-        banner.setMargins(0,dp(22),0,dp(20));entry.addView(hero,banner);
-        status=label(entry,"连接电脑",30,WHITE);
-        form=column(entry);
+        banner.setMargins(0,dp(22),0,dp(20));setup.addView(hero,banner);
+        status=label(setup,"连接电脑",30,WHITE);
+        form=column(setup);
         label(form,"输入电脑端的配对码。可用同一私人网络，或在下方选择蓝牙直连。",15,MUTED);
-        ip=input("电脑 IPv4 地址",InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_VARIATION_URI);
+        ip=input("电脑 IPv4:端口",InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_VARIATION_URI);
         ip.setText(getPreferences(0).getString("host",""));
         ip.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_NEXT);
         pin=input("六位配对码",InputType.TYPE_CLASS_NUMBER|InputType.TYPE_NUMBER_VARIATION_PASSWORD);
@@ -160,10 +156,10 @@ public final class MainActivity extends Activity {
         for(Button b:new Button[]{bluetooth,link})b.setLayoutParams(new LinearLayout.LayoutParams(0,dp(54),1));
         link.setEnabled(false);link.setBackground(press(Color.TRANSPARENT,14));link.setTextColor(ACCENT);
         label(form,"音频始终从电脑输出。",14,MUTED);
-        choices=column(entry);
-        player=column(root);
+        choices=column(setup);
+        player=column(null);
         player.setVisibility(View.GONE);
-        player.setLayoutParams(new LinearLayout.LayoutParams(-1,-2,1));
+        viewport.addView(player,new FrameLayout.LayoutParams(-1,-1));
         panels=new Panels(this,player);
         checkUpdate(false);
     }
@@ -268,14 +264,14 @@ public final class MainActivity extends Activity {
             Bridge client;
             try{client=Bridge.fromLink(raw);}catch(IllegalArgumentException e){url.setError("请使用电脑显示的完整局域网链接");return;}
             if(remote==null||remote.running()){d.dismiss();return;}
-            String host=android.net.Uri.parse(client.base).getHost();
+            String host=android.net.Uri.parse(client.base).getAuthority();
             ip.setText(host);url.setText("");d.dismiss();start(host,null,client.token);
         });
     }
     private void connect(){
         String host=ip.getText().toString().trim(), code=pin.getText().toString();
         if(radioHost!=null)host=radioHost;
-        else try{new Bridge(host);}catch(IllegalArgumentException e){ip.setError("请输入局域网 IPv4，不含端口");return;}
+        else try{new Bridge(host);}catch(IllegalArgumentException e){ip.setError("请输入电脑显示的 IPv4:端口");return;}
         if(!code.matches("[0-9]{6}")){pin.setError("请输入六位数字");return;}
         start(host,code,null);
     }
@@ -293,7 +289,6 @@ public final class MainActivity extends Activity {
         boolean active=remote.running();
         JSONObject z=remote.current();
         boolean ready=active&&z!=null;
-        if(ready!=(player.getVisibility()==View.VISIBLE))scroll.scrollTo(0,0);
         entry.setVisibility(ready?View.GONE:View.VISIBLE);
         form.setVisibility(active?View.GONE:View.VISIBLE);
         player.setVisibility(ready?View.VISIBLE:View.GONE);

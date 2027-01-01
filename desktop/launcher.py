@@ -104,10 +104,10 @@ def start_roon():
     return roots
 
 
-def permit(server_id, card, phone, events):
+def permit(server_id, card, phone, port, events):
     command = network_command('Request', '-ServerId', server_id, '-PanelId', os.getpid(),
                               '-Nic', card['nic'], '-Profile', card['profile'],
-                              '-LocalIP', card['address'], '-Phone', phone)
+                              '-LocalIP', card['address'], '-Phone', phone, '-Port', port)
     try:
         with subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
                               creationflags=subprocess.CREATE_NO_WINDOW) as helper:

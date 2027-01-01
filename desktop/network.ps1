@@ -1,6 +1,6 @@
 param(
     [ValidateSet('Inspect','Request','Permit')][string]$Mode = 'Inspect',
-    [int]$ServerId, [int]$PanelId, [int]$Nic,
+    [ValidateRange(1024,65535)][int]$Port, [int]$ServerId, [int]$PanelId, [int]$Nic,
     [guid]$Profile, [ipaddress]$LocalIP, [ipaddress]$Phone
 )
 $ErrorActionPreference = 'Stop'
@@ -29,14 +29,14 @@ if ($Mode -eq 'Inspect') {
     exit
 }
 
-if (!$ServerId -or !$PanelId -or !$Nic -or !$Profile -or !$Phone -or !$LocalIP -or
+if (!$Port -or !$ServerId -or !$PanelId -or !$Nic -or !$Profile -or !$Phone -or !$LocalIP -or
     $Phone.AddressFamily -ne 'InterNetwork' -or $LocalIP.AddressFamily -ne 'InterNetwork') { exit 1 }
 $rule = "Bedside-Phone-Session-$ServerId"
 if ($Mode -eq 'Request') {
     # Only this short, restricted firewall helper needs administrator consent.
     $signal = [Threading.EventWaitHandle]::new($false, 'ManualReset', "Local\$rule")
     try {
-        $params = "-NoProfile -NonInteractive -WindowStyle Hidden -File `"$PSCommandPath`" -Mode Permit -ServerId $ServerId -PanelId $PanelId -Nic $Nic -Profile $Profile -LocalIP $LocalIP -Phone $Phone"
+        $params = "-NoProfile -NonInteractive -WindowStyle Hidden -File `"$PSCommandPath`" -Mode Permit -Port $Port -ServerId $ServerId -PanelId $PanelId -Nic $Nic -Profile $Profile -LocalIP $LocalIP -Phone $Phone"
         $helper = Start-Process -FilePath "$PSHOME\powershell.exe" -ArgumentList $params -Verb RunAs -WindowStyle Hidden -PassThru
         while (!$helper.HasExited) {
             if ($signal.WaitOne(250)) {
@@ -53,7 +53,7 @@ if ($Mode -eq 'Request') {
 $panel = Get-Process -Id $PanelId
 $node = Get-Process -Id $ServerId
 if ($panel.ProcessName -notin 'pythonw','python' -or $node.ProcessName -ne 'node') { exit 1 }
-$listener = Get-NetTCPConnection -LocalAddress $LocalIP.IPAddressToString -LocalPort 17895 -State Listen
+$listener = Get-NetTCPConnection -LocalAddress $LocalIP.IPAddressToString -LocalPort $Port -State Listen
 if ($listener.OwningProcess -ne $node.Id) { exit 1 }
 $card = Get-BedsideInterfaces | Where-Object { $_.nic -eq $Nic -and $_.address -eq $LocalIP.IPAddressToString -and $_.profile -eq $Profile.ToString() }
 if (!$card -or $Phone.Equals($LocalIP)) { exit 1 }
@@ -66,7 +66,7 @@ $created = $null
 try {
     if ($panel.HasExited -or $node.HasExited) { exit 1 }
     $created = New-NetFirewallRule -Name $rule -DisplayName "Bedside Remote (temporary $ServerId)" `
-        -Program $node.Path -Direction Inbound -Action Allow -Protocol TCP -LocalPort 17895 `
+        -Program $node.Path -Direction Inbound -Action Allow -Protocol TCP -LocalPort $Port `
         -LocalAddress $card.address -RemoteAddress $Phone.IPAddressToString -Profile Private `
         -InterfaceAlias $card.name -EdgeTraversalPolicy Block -Enabled True
     $signal.Set() | Out-Null

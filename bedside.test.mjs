@@ -6,3 +6,4 @@ import './tests/lyrics.spec.mjs';
 import './tests/p0.spec.mjs';
 import './tests/roon.spec.mjs';
 import './tests/updates.spec.mjs';
+import './tests/listener.spec.mjs';

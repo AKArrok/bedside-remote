@@ -1,6 +1,5 @@
 import { createServer } from 'node:http';
-import { createServer as createSocketServer } from 'node:net';
-import { once } from 'node:events';
+import { listen } from './server/listener.mjs';
 import { networkInterfaces } from 'node:os';
 import { randomBytes,randomInt } from 'node:crypto';
 import { readFileSync, mkdirSync } from 'node:fs';
@@ -53,7 +52,7 @@ if(host==='--list') {
 const managed=process.argv[3]==='--managed';
 const bind=managed?wifi.find(n=>n.ip===host)?.ip:host==='127.0.0.1'?host:wifi[Number(host)-1]?.ip;
 if(!bind){console.error('Choose a local network number.');process.exit(1)}
-const base='http://'+(emulator?'10.0.2.2':bind)+':17895';
+let base;
 const panel=managed||process.argv.includes('--panel')||process.argv.includes('--bluetooth');
 const phone=process.argv[4];
 if(managed){
@@ -120,13 +119,16 @@ const server=createServer(async(req,res)=>{
     const zone=remote.zones.find(z=>key===encodeURIComponent(z.zone_id));
     if(!zone||remote.status!=='ready')return json(404);
     if(route==='signal')return json(200,{path:readSignal(remote.zones,zone.zone_id)});
-    try{return json(200,{items:await remote.queue(zone.zone_id)})}
+    try{
+      const items=await remote.queue(zone.zone_id);
+      return json(200,{items,nextArt:remote.nextArt.get(zone.zone_id)?.art});
+    }
     catch{return json(502)}
   }
   const thumb=req.url.match(/^\/thumb\/([a-zA-Z0-9_-]{16})\/(\d{1,7})$/);
   if(req.method==='GET'&&(thumb||req.url.startsWith('/art/'))){
     const key=thumb?(browser?.client.status==='ready'&&browser.thumbnail(thumb[1],Number(thumb[2]))):
-      remote.zones.map(z=>z.now_playing?.image_key).concat(browser?.client.status==='ready'?browser.page?.image:null)
+      remote.zones.flatMap(z=>[z.now_playing?.image_key,remote.nextArt.get(z.zone_id)?.art]).concat(browser?.client.status==='ready'?browser.page?.image:null)
       .find(k=>k&&req.url==='/art/'+encodeURIComponent(k));
     if(!key||remote.status!=='ready')return json(404);
     try{
@@ -209,22 +211,19 @@ const server=createServer(async(req,res)=>{
     catch{return json(409)}finally{busy=false}
   }catch{return json(400)}
 });
-// Roon unregisters the first controller when a second transport registers.
-function listenError(e){
-  console.error(e.code==='EADDRINUSE'?'Bedside port 17895 in use. Close the other Bedside window first.':e.code);
+try{
+  const port=await listen(server,bind,profile);
+  base='http://'+(emulator?'10.0.2.2':bind)+':'+port;
+  showPanel(port);
+}catch(e){
+  console.error(e.code==='EADDRINUSE'?'Close the other Bedside window first.':e.code);
   process.exit(e.code==='EADDRINUSE'?98:1);
 }
-if(bind!=='127.0.0.1'){
-  const guard=createSocketServer(socket=>socket.destroy());
-  guard.on('error',listenError);
-  await once(guard.listen(17895,'127.0.0.1'),'listening');
-}
-server.on('error',listenError);
-server.listen(17895,bind,()=>{
+function showPanel(port){
   const link=base+'/#'+token;
   if(process.argv.includes('--bluetooth')){
     if(bind!=='127.0.0.1'){console.error('Bluetooth requires loopback');process.exit(1)}
-    console.log('PANEL '+JSON.stringify({pin}));
+    console.log('PANEL '+JSON.stringify({pin,port}));
     return;
   }
   if(!panel)console.log('Bedside Remote  |  Ctrl+C to stop\n'+link+'\nPIN '+pin);
@@ -235,11 +234,10 @@ server.listen(17895,bind,()=>{
       const QR=require(join(lib,'vendor/QRCode'));
       const qr=new QR(-1,require(join(lib,'vendor/QRCode/QRErrorCorrectLevel')).M);
       qr.addData(link);qr.make();
-      console.log('PANEL '+JSON.stringify({base,pin,matrix:qr.modules}));
+      console.log('PANEL '+JSON.stringify({base,pin,port,matrix:qr.modules}));
     }else require(lib).generate(link,{small:true});
-  }catch{if(panel)console.log('PANEL '+JSON.stringify({base,pin,matrix:[]}))}
-});
-await once(server,'listening');
+  }catch{if(panel)console.log('PANEL '+JSON.stringify({base,pin,port,matrix:[]}))}
+}
 for(;;){
   try{
     remote.port=portFromLog();

@@ -54,6 +54,8 @@ public final class BridgeTest {
         new Bridge("172.16.0.1");new Bridge("172.31.254.1");
         String fragment="aB_-0123456789012345678901234567";
         String link="http://10.1.2.3:17895/#"+fragment;
+        check(Bridge.fromLink(link.replace("17895","52123")).base.equals("http://10.1.2.3:52123"));
+        for(String port:new String[]{"","0","1023","65536","01234","1234:5678","-1234"})reject("10.0.0.1:"+port);
         Bridge linked=Bridge.fromLink(" "+link+" ");
         check(linked.base.equals("http://10.1.2.3:17895")&&fragment.equals(linked.token));
         for(String bad:new String[]{link+"1",link.substring(0,link.length()-1),link.replace("10.1.2.3","8.8.8.8"),

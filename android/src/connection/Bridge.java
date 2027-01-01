@@ -23,7 +23,12 @@ final class Bridge {
 
     Bridge(String address) {
         pipe=null;
-        String ip = address.trim();
+        String[] endpoint=address.trim().split(":",-1);
+        if(endpoint.length>2)throw new IllegalArgumentException();
+        String ip=endpoint[0];
+        String port=endpoint.length==2?endpoint[1]:"17895";
+        if(!port.matches("[1-9][0-9]{3,4}")||Integer.parseInt(port)<1024||Integer.parseInt(port)>65535)
+            throw new IllegalArgumentException();
         String[] parts = ip.split("\\.", -1);
         if (parts.length != 4) throw new IllegalArgumentException();
         for (String part : parts) {
@@ -33,13 +38,13 @@ final class Bridge {
         int second=Integer.parseInt(parts[1]);
         if (!(ip.startsWith("192.168.") || ip.startsWith("10.") ||
             (parts[0].equals("172") && second>=16 && second<=31))) throw new IllegalArgumentException();
-        base="http://"+ip+":17895";
+        base="http://"+ip+":"+port;
     }
 
     // Accept only the exact offline pairing format produced by the computer.
     static Bridge fromLink(String link){
         java.util.regex.Matcher m=java.util.regex.Pattern.compile(
-            "http://([0-9.]{7,15}):17895/#([A-Za-z0-9_-]{32})").matcher(link.trim());
+            "http://([0-9.]{7,15}:[0-9]{4,5})/#([A-Za-z0-9_-]{32})").matcher(link.trim());
         if(!m.matches())throw new IllegalArgumentException();
         Bridge client=new Bridge(m.group(1));
         client.token=m.group(2);

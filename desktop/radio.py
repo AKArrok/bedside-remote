@@ -10,13 +10,12 @@ import uuid
 from contextlib import contextmanager
 
 SERVICE = uuid.UUID('7ff3833a-efa7-4e70-99dc-f04938edb012')
-HOST = '127.0.0.1:17895'
 POST = {'/pair', '/challenge', '/resume', '/command', '/library', '/collection', '/lyrics'}
 GET = re.compile(r'/(state|collection|(?:art|queue|signal)/[A-Za-z0-9_%~.:-]{1,512}|thumb/[\w-]{16}/\d{1,7})')
 HEADERS = {'Authorization', 'X-Pair-Code', 'X-Bedside-Key', 'X-Bedside-Id', 'X-Bedside-Signature'}
 
 
-def dispatch(frame):
+def dispatch(frame, port):
     path = frame['path']
     payload = frame.get('body')
     headers = frame['headers']
@@ -31,9 +30,9 @@ def dispatch(frame):
             raise ValueError()
     elif path not in POST or not isinstance(payload, str) or len(payload.encode()) > 800:
         raise ValueError()
-    conn = http.client.HTTPConnection('127.0.0.1', 17895, timeout=20)
+    conn = http.client.HTTPConnection('127.0.0.1', port, timeout=20)
     try:
-        headers = {**headers, 'Origin': 'http://' + HOST, 'X-Bedside-Client': 'android',
+        headers = {**headers, 'Origin': f'http://127.0.0.1:{port}', 'X-Bedside-Client': 'android',
                    'X-Bedside-Transport': 'bluetooth', 'Content-Type': 'application/json'}
         conn.request('GET' if payload is None else 'POST', path,
                      None if payload is None else payload.encode(), headers)
@@ -46,7 +45,7 @@ def dispatch(frame):
         conn.close()
 
 
-def handle(peer, handler=dispatch):
+def handle(peer, handler):
     with peer, peer.makefile('rb') as incoming:
         peer.settimeout(35)
         while True:
@@ -109,14 +108,14 @@ def listen():
             yield server
 
 
-def serve(events):
+def serve(events, port):
     try:
         with listen() as server:
             while True:
                 events.put('Bluetooth ready')
                 peer, _ = server.accept()
                 try:
-                    handle(peer)
+                    handle(peer, lambda frame: dispatch(frame, port))
                 except (OSError, KeyError, TypeError, ValueError, struct.error, http.client.HTTPException):
                     pass
     except (OSError, AttributeError) as e:

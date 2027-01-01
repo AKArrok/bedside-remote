@@ -15,7 +15,7 @@ NODE = 'node-v22.24.0-win-x64'
 MUTAGEN = 'mutagen-1.48.1-py3-none-any.whl'
 APP = """Bedside.pyw server.mjs windows/VERSION web/remote.html
 desktop/launcher.py desktop/panel.py desktop/network.ps1 desktop/radio.py desktop/updates.mjs
-server/local_lyrics.py server/display.mjs server/collection.mjs server/devices.mjs server/library.mjs server/lyrics.mjs server/roon.mjs server/signal.mjs server/sleep.mjs"""
+server/listener.mjs server/local_lyrics.py server/display.mjs server/collection.mjs server/devices.mjs server/library.mjs server/lyrics.mjs server/roon.mjs server/signal.mjs server/sleep.mjs"""
 
 
 def icon():

@@ -4,6 +4,13 @@
 
 本项目的 Roon 联调环境为 Windows 本机的 **Roon 1.8（Build 795，Stable）**。下文的 v0.11.x 均指 Bedside 的发布版本。具体测试环境与覆盖项按版本列出。[核对 Roon 版本](manual.md#检查-roon-版本)
 
+## 2027-01-02 · 局域网自动重连与原生收藏
+
+- 安卓真机开启记住电脑后，停止并重新打开 App，无需重输配对码即可恢复进度和播放按钮。
+- 电脑端从单文件包解出的独立服务切换到同一构建的自动启动面板。沿用同一份隔离配置，重新确认 Windows 临时放行后，端口不变、安卓进程未重启，播放状态自动恢复。测试没有重启 Windows 或 Roon。
+- 端口占用、自动替换与重用见 [监听测试](../tests/listener.spec.mjs)。信任记录持久化、过期和撤销见 [设备测试](../tests/devices.spec.mjs)。若电脑地址或端口改变，按新地址配对。
+- 本机 Roon 1.8 Build 795 的浏览接口没有提供原生爱心。[roon-library-controls](https://github.com/Vulkandr/roon-library-controls/tree/93dac26fc1047b96a3ef2cce9ab97d4cf5d4ba7c) 的只读兼容性测试在 Roon 日志给出的本机远程控制端口握手超时，未取得收藏状态。已关闭临时开启的控制端连接，未改动收藏。该实验库没有随产品分发。
+
 ## 2027-01-01 · Android 15 模拟器与 Windows 0.11.7 联调
 
 使用本机 Roon 1.8 Build 795 Stable 的实际播放区，Windows 单文件包解压出的 Node、Python 和服务代码以模拟器模式运行。服务仅监听本机回环，沿用源码版授权及模拟器独立配置。这里测试的是包内服务，不包括 EXE 的专用网络放行流程。

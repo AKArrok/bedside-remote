@@ -17,7 +17,6 @@ final class Panels {
     static final int WHITE=0xfff4fafb,ACCENT=0xff80daee,MUTED=0xffa8bbc0,INK=0xff062028;
     private final MainActivity a;
     private final ExecutorService io=Executors.newSingleThreadExecutor();
-    private final ExecutorService images=Executors.newSingleThreadExecutor();
     private final ExecutorService thumbs=Executors.newFixedThreadPool(2);
     private final NowPlaying screen;
     private LinearLayout body;
@@ -49,7 +48,6 @@ final class Panels {
         a=activity;
         screen=new NowPlaying(a,this,player);
     }
-    void viewport(int width,int height){screen.fit(width,height);}
     private LinearLayout card(){
         LinearLayout card=a.column(body);
         card.setBackground(a.surface(0x12ffffff));
@@ -145,44 +143,41 @@ final class Panels {
         int epoch=++previewEpoch;
         screen.preview("","");
         if(a.remote.api<3||queueView!=null||z.optString("title").isEmpty()
-            ||z.optBoolean("shuffle")||"loop_one".equals(z.optString("loop")))return;
+            ||"loop_one".equals(z.optString("loop")))return;
         Bridge client=a.remote.connection();
         thumbs.execute(()->{
             try{
                 if(!key.equals(previewKey))return;
-                JSONArray items=new JSONObject(client.queue(id)).optJSONArray("items");
+                JSONObject queue=new JSONObject(client.queue(id));
                 a.runOnUiThread(()->{
                     if(epoch==previewEpoch&&key.equals(previewKey)&&a.remote!=null&&client==a.remote.connection())
-                        showNext(items);
+                        showNext(queue.optJSONArray("items"),queue.optString("nextArt"));
                 });
             }catch(Exception ignored){}
         });
     }
-    private void showNext(JSONArray items){
+    private void showNext(JSONArray items,String nextArt){
         JSONObject z=current();
         JSONObject first=items==null?null:items.optJSONObject(0);
         JSONObject next=items==null?null:items.optJSONObject(1);
-        if(first==null||next==null||z.optBoolean("shuffle")||"loop_one".equals(z.optString("loop"))
+        if(first==null||next==null||"loop_one".equals(z.optString("loop"))
             ||!z.optString("title").equals(first.optString("title"))
             ||!z.optString("artist").equals(first.optString("artist")))screen.preview("","");
-        else screen.preview(next.optString("title"),next.optString("artist"));
+        else{
+            if(z.optBoolean("shuffle"))screen.preview("","");
+            else screen.preview(next.optString("title"),next.optString("artist"));
+            a.remote.requestArt(nextArt,null);
+        }
     }
     private void loadArt(ImageView target,String key){
-        final Bridge bridge=a.remote.connection();
         final int page=generation;
-        images.execute(()->{
-            try{
-                Bitmap bitmap=Sleeve.decode(bridge.cover(key),1600);
-                a.runOnUiThread(()->{
-                    if(bitmap==null||a.remote==null||bridge!=a.remote.connection())return;
-                    if(page!=generation)return;
-                    target.setImageBitmap(bitmap);target.setVisibility(View.VISIBLE);
-                });
-            }catch(Exception ignored){}
+        a.remote.requestArt(key,bitmap->{
+            if(page!=generation)return;
+            target.setImageBitmap(bitmap);target.setVisibility(View.VISIBLE);
         });
     }
     void hide(){close();previewKey="";previewEpoch++;screen.update(null);}
-    void destroy(){clearSheet();io.shutdownNow();images.shutdownNow();thumbs.shutdownNow();}
+    void destroy(){clearSheet();io.shutdownNow();thumbs.shutdownNow();}
     void toast(String text){Toast.makeText(a,text,Toast.LENGTH_SHORT).show();}
     private void close(){
         clearSheet();generation++;pendingSearch=null;busy=false;
@@ -498,7 +493,7 @@ final class Panels {
         JSONArray items;
         String message="正在读取队列…",currentTrack="";
         QueueView(){
-            radio.setText("Roon Radio 续播");radio.setTextSize(16);radio.setTextColor(WHITE);
+            radio.setText("Roon Radio · 队列结束后续播");radio.setTextSize(14);radio.setTextColor(WHITE);
             radio.setOnClickListener(v->{
                 boolean old=current().optBoolean("radio");radio.setChecked(old);
                 String payload=data("id",id,"action","radio","value",!old).toString();
@@ -526,16 +521,17 @@ final class Panels {
         public void run(){
             if(!visible())return;
             io.execute(()->{
-                JSONArray result=null;
-                try{if(page==generation)result=new JSONObject(client.queue(id)).optJSONArray("items");}
+                JSONObject result=null;
+                try{if(page==generation)result=new JSONObject(client.queue(id));}
                 catch(Exception ignored){}
-                JSONArray next=result;
+                JSONObject queue=result;
+                JSONArray next=queue==null?null:queue.optJSONArray("items");
                 main.post(()->{
                     if(!visible())return;
                     if(next==null||items==null||!next.toString().equals(items.toString())){
                         items=next;message="暂时无法读取队列，5 秒后重试";render();
                     }
-                    showNext(items);update();main.postDelayed(this,5000);
+                    showNext(items,queue==null?"":queue.optString("nextArt"));update();main.postDelayed(this,5000);
                 });
             });
         }

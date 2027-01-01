@@ -24,7 +24,7 @@ final class LibraryList extends FrameLayout {
     private final ExecutorService pool;
     private final Bridge bridge;
     private final String revision;
-    private final LruCache<Integer,Bitmap> cache=new LruCache<>(48);
+    private final LruCache<String,Bitmap> cache;
     private volatile boolean active=true;
     private final Consumer<JSONObject> choose;
     private int restore=-1,restoreY;
@@ -34,7 +34,7 @@ final class LibraryList extends FrameLayout {
     }
     LibraryList(MainActivity a,boolean albums,boolean indexed,String revision,ExecutorService pool,Consumer<JSONObject> choose){
         super(a);this.a=a;this.albums=albums;this.indexed=indexed;this.revision=revision;
-        this.pool=pool;this.choose=choose;bridge=a.remote.connection();
+        this.pool=pool;this.choose=choose;bridge=a.remote.connection();cache=a.remote.thumbs;
         list=new ListView(a);
         list.setDivider(null);list.setDividerHeight(0);list.setOverScrollMode(OVER_SCROLL_NEVER);
         list.setVerticalScrollBarEnabled(!indexed);
@@ -60,7 +60,7 @@ final class LibraryList extends FrameLayout {
             }
         });
     }
-    void stop(){active=false;cache.evictAll();}
+    void stop(){active=false;}
     Position position(){
         int first=list.getFirstVisiblePosition();
         View v=list.getChildAt(0);
@@ -124,14 +124,15 @@ final class LibraryList extends FrameLayout {
             by.setVisibility(by.length()==0?GONE:VISIBLE);
             if(!albums||bound==index)return;
             bound=index;
-            Bitmap cached=cache.get(index);image.setImageBitmap(cached);
+            String key=item.optString("thumbId",revision+":"+index);
+            Bitmap cached=cache.get(key);image.setImageBitmap(cached);
             if(cached!=null||!item.optBoolean("thumbnail")||!active)return;
             pool.execute(()->{
                 if(!active||bound!=index)return;
                 try{
                     Bitmap bitmap=Sleeve.decode(bridge.thumbnail(revision,index),512);
                     if(bitmap==null||!active)return;
-                    cache.put(index,bitmap);
+                    cache.put(key,bitmap);
                     a.runOnUiThread(()->{if(active&&bound==index)image.setImageBitmap(bitmap);});
                 }catch(Exception ignored){}
             });

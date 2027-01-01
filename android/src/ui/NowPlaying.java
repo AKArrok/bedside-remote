@@ -93,7 +93,7 @@ final class NowPlaying extends LinearLayout {
         int side=w<dp(360)?dp(13):dp(18);
         setPadding(side,dp(14),side,dp(14));
         host.setGravity(Gravity.CENTER_HORIZONTAL);
-        host.addView(this,new LayoutParams(w>dp(496)&&!landscape?dp(496):-1,-2,1));
+        host.addView(this,new LayoutParams(w>dp(496)&&!landscape?dp(496):-1,-1));
         jacket=new FrameLayout(a);
         GradientDrawable frame=a.surface(0xff0c1619);frame.setCornerRadius(dp(15));
         jacket.setBackground(frame);jacket.setClipToOutline(true);jacket.setElevation(dp(10));
@@ -210,17 +210,24 @@ final class NowPlaying extends LinearLayout {
         nextTitle.setText(caption);
         queue.setContentDescription("播放队列，"+upNext.getText()+" "+caption);
     }
-    void fit(int width,int height){
-        if(width<=0||height<=0)return;
-        int available=Math.min(width,dp(496))-getPaddingLeft()-getPaddingRight();
-        int reserved=dp(426)+(large?dp(22):0)+Math.max(0,left.getLineHeight()-dp(18));
-        int edge=landscape?Math.min(Math.min((int)(width*.41f),width-dp(350)),height-dp(32)):Math.min(available,height-reserved);
-        LayoutParams lp=(LayoutParams)jacket.getLayoutParams();
-        lp.width=lp.height=Math.max(dp(146),edge);
-        int lines=landscape||edge<dp(245)?1:2;
+    @Override protected void onMeasure(int w,int h){
+        int width=MeasureSpec.getSize(w)-getPaddingLeft()-getPaddingRight();
+        int height=MeasureSpec.getSize(h)-getPaddingTop()-getPaddingBottom();
+        int lines=landscape||height<dp(650)?1:2;
         if(title.getMaxLines()!=lines)title.setMaxLines(lines);
-        int max=Math.max(dp(55),(landscape?width-lp.width-dp(54):available)-dp(202)-(large?dp(44):0));
+        LayoutParams sleeve=(LayoutParams)jacket.getLayoutParams();
+        int edge=landscape?Math.max(0,Math.min(height,Math.min(width*41/100,width-dp(338)))):0;
+        int controls=landscape?width-edge-sleeve.rightMargin:width;
+        int max=Math.max(dp(45),controls-dp(202)-(large?dp(44):0));
         if(output.getMaxWidth()!=max)output.setMaxWidth(max);
+        int free=height-(landscape?0:dp(52));
+        int visibility=landscape&&height<dp(390)?GONE:VISIBLE;
+        if(queue.getVisibility()!=visibility)queue.setVisibility(visibility);
+        content.measure(MeasureSpec.makeMeasureSpec(Math.max(0,controls),MeasureSpec.EXACTLY),
+            MeasureSpec.makeMeasureSpec(0,MeasureSpec.UNSPECIFIED));
+        if(!landscape)edge=Math.max(0,Math.min(width,free-content.getMeasuredHeight()));
+        sleeve.width=sleeve.height=edge;
+        super.onMeasure(w,h);
     }
     boolean large(){return large;}
     void large(boolean on){large=on;mode("large",large);layoutKeys();}
@@ -278,12 +285,12 @@ final class NowPlaying extends LinearLayout {
         float opacity=dim?.43f:1f;
         previousArt.setAlpha(opacity);
         previousArt.setTranslationX(0);
-        previousArt.animate().alpha(0).translationX(-direction*dp(16)).setDuration(330)
+        previousArt.animate().alpha(0).translationX(-direction*dp(8)).setDuration(150)
             .withEndAction(()->previousArt.setImageDrawable(null)).start();
-        cover.setAlpha(0f);cover.setTranslationX(direction*dp(22));
-        cover.setScaleX(1.045f);cover.setScaleY(1.045f);
+        cover.setAlpha(opacity*.45f);cover.setTranslationX(direction*dp(8));
+        cover.setScaleX(1.015f);cover.setScaleY(1.015f);
         cover.animate().alpha(opacity).translationX(0).translationY(0).scaleX(1f).scaleY(1f)
-            .setInterpolator(new android.view.animation.PathInterpolator(.22f,.65f,.25f,1f)).setDuration(420).start();
+            .setInterpolator(new android.view.animation.PathInterpolator(.22f,.65f,.25f,1f)).setDuration(170).start();
         if(lightFade!=null)lightFade.cancel();
         if(!dim&&from!=fog){
             lightFade=android.animation.ValueAnimator.ofArgb(from,fog);

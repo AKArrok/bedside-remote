@@ -225,3 +225,15 @@ test('cancel, power resume, disconnect, changed device and paused zones never se
     assert.equal(calls.length,0,scenario);
   }
 });
+
+test('only the next queued cover is eligible for preloading and expires on track change',async()=>{
+  const {remote,zone}=zoneFixture();
+  remote.request=async route=>route.endsWith('get_zones')?
+    {name:'Success',body:{zones:[zone]}}:
+    {name:'Subscribed',body:{items:[{}, {image_key:'next'}, {image_key:'later'}]}};
+  await remote.queue('z');
+  assert.equal(remote.nextArt.get('z').art,'next');
+  zone.now_playing.length++;
+  await remote.refresh();
+  assert.equal(remote.nextArt.size,0);
+});

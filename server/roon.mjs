@@ -74,6 +74,7 @@ export class Remote {
     this.zones = [];
     this.pending = new Map();
     this.queues = new Map();
+    this.nextArt = new Map();
     this.sequence = 0;
     this.version = '';
   }
@@ -112,7 +113,7 @@ export class Remote {
     ws.onclose=()=>{
       if(ws!==this.socket)return;
       for(const entry of this.pending.values()) entry.fail();
-      this.status='offline';this.zones=[];this.queues.clear();
+      this.status='offline';this.zones=[];this.queues.clear();this.nextArt.clear();
     };
     await new Promise((resolve,reject)=>{
       const timer=setTimeout(()=>{ws.close();reject(Error('timeout'))},5000);
@@ -143,6 +144,10 @@ export class Remote {
     const r=await this.request(transport+'get_zones');
     if(r.name!=='Success'||!Array.isArray(r.body.zones)) throw Error('zones: '+r.name);
     this.zones=r.body.zones;
+    for(const [id,next] of this.nextArt){
+      const z=this.zones.find(z=>z.zone_id===id);
+      if(!z||trackKey(z)!==next.track)this.nextArt.delete(id);
+    }
     this.zonesAt=performance.now();
   }
   zone(id) {
@@ -163,12 +168,18 @@ export class Remote {
   }
   async readQueue(id) {
     const socket=this.socket;
+    const track=trackKey(this.zone(id));
     const subscription_key=this.sequence+1;
     try {
       const reply=await this.request(transport+'subscribe_queue',{
         zone_or_output_id:id,max_item_count:100,subscription_key
       },3500,'Subscribed');
       if(reply.name!=='Subscribed'||!Array.isArray(reply.body.items))throw Error('queue unavailable');
+      const art=reply.body.items[1]?.image_key;
+      if(socket===this.socket&&track===trackKey(this.zone(id))){
+        if(art&&track)this.nextArt.set(id,{track,art});
+        else this.nextArt.delete(id);
+      }
       return reply.body.items.slice(0,100).map(item=>({
         id:item.queue_item_id,
         ...trackText(item),

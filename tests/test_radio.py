@@ -37,14 +37,14 @@ class RadioTest(unittest.TestCase):
         response.read.return_value = b'{}'
         for invalid in [{'path':'/command'}, {'path':'/other'}, {'path':'/state','headers':{'Host':'other'}}]:
             with self.assertRaises(ValueError):
-                radio.dispatch({'headers':{},**invalid})
+                radio.dispatch({'headers':{},**invalid}, 52123)
         factory.assert_not_called()
         frame = dict(path='/command',headers={'Authorization':'Bearer test'},body='{}')
-        self.assertEqual(radio.dispatch(frame),(200,b'{}'))
-        factory.assert_called_once_with('127.0.0.1',17895,timeout=20)
+        self.assertEqual(radio.dispatch(frame, 52123),(200,b'{}'))
+        factory.assert_called_once_with('127.0.0.1',52123,timeout=20)
         method, path, body, headers = factory.return_value.request.call_args.args
         self.assertEqual((method,path,body),('POST','/command',b'{}'))
-        self.assertEqual(headers['Origin'],'http://127.0.0.1:17895')
+        self.assertEqual(headers['Origin'],'http://127.0.0.1:52123')
         self.assertEqual(headers['X-Bedside-Client'],'android')
         self.assertEqual(headers['Authorization'],'Bearer test')
 

@@ -154,7 +154,7 @@ def connect(card,ip,running):
 def request_access():
     panel.message('请确认 Windows 临时放行')
     panel.settings.configure(text='连接设置',command=settings)
-    background(launcher.permit,proc.pid,*current,events)
+    background(launcher.permit,proc.pid,*current,panel.port,events)
 
 def show_panel():
     form.pack_forget()
@@ -256,13 +256,15 @@ def update():
             else:
                 problem(line[1])
         elif line.startswith('PANEL '):
-            panel.display(json.loads(line[6:]), radio)
+            data=json.loads(line[6:])
+            panel.display(data, radio)
             show_panel()
             if radio:
                 from desktop.radio import serve
                 panel.message('正在启动蓝牙…')
-                background(serve,events)
+                background(serve,events,data['port'])
             elif auto:
+                panel.port=data['port']
                 request_access()
         elif auto and line in ('permitted','declined','failed','ended') and proc.poll() is None:
             if line=='permitted':
@@ -287,9 +289,9 @@ def update():
             connected = True
             refresh_status()
         elif line=='occupied':
-            problem('请先关闭其他 Bedside 窗口，再启动蓝牙或局域网。如仍失败，请检查端口 17895。')
+            problem('请先关闭其他 Bedside 窗口，再启动蓝牙或局域网。')
         elif line=='stopped':
-            problem('服务已停止，请检查端口 17895 是否被占用。')
+            problem('服务已停止，请检查网络连接。')
     root.after(250,update)
 
 panel = PairingPanel(root,shutdown,settings)

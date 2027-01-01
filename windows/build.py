@@ -14,7 +14,7 @@ BUILD = HERE / 'build'
 NODE = 'node-v22.24.0-win-x64'
 MUTAGEN = 'mutagen-1.48.1-py3-none-any.whl'
 APP = """Bedside.pyw launcher.py panel.py network.ps1 radio.py local_lyrics.py updates.mjs windows/VERSION
-server.mjs collection.mjs devices.mjs library.mjs lyrics.mjs roon.mjs signal.mjs sleep.mjs remote.html"""
+server.mjs display.mjs collection.mjs devices.mjs library.mjs lyrics.mjs roon.mjs signal.mjs sleep.mjs remote.html"""
 
 
 def icon():

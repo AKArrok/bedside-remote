@@ -9,7 +9,7 @@ import java.util.concurrent.*;
 import org.json.*;
 
 final class LyricsView {
-    private static final int ACCENT=0xffffbd89,MUTED=0xffbdb5b0,WHITE=0xfffaf7f4;
+    private static final int ACCENT=0xff80daee,MUTED=0xffa8bbc0,WHITE=0xfff4fafb;
     private final MainActivity a;
     private final Panels panel;
     private final TextView title,status;
@@ -38,7 +38,7 @@ final class LyricsView {
             manual=false;list.smoothScrollBy(0,0);list.post(()->followCurrent(true));
         });
         body.removeView(follow);
-        follow.setBackground(a.press(0xff45342a,26));
+        follow.setBackground(a.press(0xff19383f,26));
         FrameLayout.LayoutParams fp=new FrameLayout.LayoutParams(a.dp(146),a.dp(48),Gravity.CENTER_HORIZONTAL|Gravity.BOTTOM);
         fp.bottomMargin=a.dp(6);frame.addView(follow,fp);
         follow.setTextColor(ACCENT);follow.setVisibility(View.GONE);
@@ -79,7 +79,7 @@ final class LyricsView {
         title.setText(z.optString("title")+"  ·  "+z.optString("artist"));
         status.setOnClickListener(null);
         if(track.isEmpty()){status.setText("暂无播放曲目");return;}
-        status.setText("正在查找本机歌词…");
+        status.setText("正在查找歌词…");
         final Bridge connection=a.remote.connection();
         String id=z.optString("id");
         work.execute(()->{
@@ -96,7 +96,7 @@ final class LyricsView {
                         status.setOnClickListener(v->{identity="";refresh();});return;
                     }
                     String source=result.optString("source");
-                    status.setText(("lrc".equals(source)?"本地 LRC":"tags".equals(source)?"内嵌歌词":"LRCLIB")
+                    status.setText(("roon".equals(source)?"Roon":"lrc".equals(source)?"本地 LRC":"tags".equals(source)?"内嵌歌词":"LRCLIB")
                         +(synced?"   ·   逐行同步":"   ·   纯文本"));
                     adapter.notifyDataSetChanged();list.post(()->followCurrent(true));
                     main.removeCallbacks(clock);main.postDelayed(clock,220);

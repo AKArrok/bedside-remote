@@ -12,7 +12,7 @@ final class BlueHour {
         Bitmap art=Bitmap.createBitmap(SIZE,SIZE,Bitmap.Config.ARGB_8888);
         Canvas c=new Canvas(art);
         Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);
-        p.setShader(new RadialGradient(646,329,698,0xff552714,0xff100f10,Shader.TileMode.CLAMP));
+        p.setShader(new RadialGradient(646,329,698,0xff16465b,0xff060e12,Shader.TileMode.CLAMP));
         c.drawPaint(p);
         // Two ruled surfaces with varying thread density, like a folded length of silk.
         p.setStyle(Paint.Style.STROKE);
@@ -28,14 +28,14 @@ final class BlueHour {
                     thread.cubicTo(235,972-303*t,372,-182+564*u,688,215+165*t);
                     thread.cubicTo(826,381+232*t,825,435+195*t,990,538+230*t);
                     p.setShader(new LinearGradient(0,480,890,155,
-                        new int[]{0xffb64c19,0xffffc17b,0xffb94c16,0xfff69a46,0xffffe9c5,0xff752608},
+                        new int[]{0xff167994,0xff72e8fb,0xff14667e,0xff3ab7db,0xffd5fcff,0xff123964},
                         new float[]{0,.23f,.45f,.59f,.81f,1},Shader.TileMode.CLAMP));
                 }else{
                     thread.moveTo(-80,632+360*u);
                     thread.cubicTo(237,125+260*t,390,939-154*t,647,646-330*u);
                     thread.cubicTo(785,489-305*u,866,323-288*u,999,366-352*u);
                     p.setShader(new LinearGradient(0,0,900,310,
-                        new int[]{0xff9c3d0c,0xffff9a45,0xffffdc98,0xff9d3509,0xfffd8327,0xffffdfae},
+                        new int[]{0xff16587b,0xff42bfc4,0xffbdf9ff,0xff124e73,0xff268dbb,0xff92efeb},
                         new float[]{0,.3f,.46f,.68f,.84f,1},Shader.TileMode.CLAMP));
                 }
                 p.setStrokeWidth(.9f+rng.nextFloat()*.75f);

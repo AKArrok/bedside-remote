@@ -12,7 +12,7 @@ import java.util.function.Consumer;
 
 // A single recyclable list. Positions in this list are never Roon item IDs.
 final class LibraryList extends FrameLayout {
-    private static final int ACCENT=0xffffbd89, WHITE=0xfffaf7f4, MUTED=0xffbbb5b0;
+    private static final int ACCENT=0xff80daee, WHITE=0xfff4fafb, MUTED=0xffa8bbc0;
     private final MainActivity a;
     private final ListView list;
     private final TextView bubble,footer;
@@ -46,7 +46,7 @@ final class LibraryList extends FrameLayout {
         LayoutParams bounds=new LayoutParams(-1,-1);
         if(indexed)bounds.rightMargin=a.dp(29);
         addView(list,bounds);
-        bubble=label(31,0xff231810);bubble.setGravity(Gravity.CENTER);
+        bubble=label(31,0xff062028);bubble.setGravity(Gravity.CENTER);
         bubble.setBackground(a.surface(ACCENT));bubble.setVisibility(GONE);
         LayoutParams tip=new LayoutParams(a.dp(58),a.dp(58),Gravity.END|Gravity.CENTER_VERTICAL);
         tip.rightMargin=a.dp(38);addView(bubble,tip);
@@ -164,7 +164,7 @@ final class LibraryList extends FrameLayout {
             for(String key:sections.keySet()){
                 boolean selected=key.equals(pressed.isEmpty()?current:pressed);
                 if(selected){ink.setColor(ACCENT);canvas.drawCircle(cx,y,Math.min(a.dp(9),gap*.5f),ink);}
-                ink.setColor(selected?0xff24170e:0xffdab79e);
+                ink.setColor(selected?0xff062028:0xff92c7cf);
                 canvas.drawText(key,cx,y-(ink.ascent()+ink.descent())/2,ink);y+=gap;
             }
         }

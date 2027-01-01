@@ -12,7 +12,7 @@ import org.json.*;
 // Native foreground controls. Slow artwork and browse requests never block
 // the service's playback / lock-screen worker.
 final class Panels {
-    private static final int WHITE=0xfffaf7f4,ACCENT=0xffffbd89,MUTED=0xffc6bfba;
+    private static final int WHITE=0xfff4fafb,ACCENT=0xff80daee,MUTED=0xffa8bbc0;
     private final MainActivity a;
     private final ExecutorService io=Executors.newSingleThreadExecutor();
     private final ExecutorService images=Executors.newSingleThreadExecutor();
@@ -76,7 +76,7 @@ final class Panels {
         LinearLayout tools=row(body);
         Button album=small(tools,"查找专辑",this::albumSearch);
         Button saved=small(tools,"我的音乐",this::openCollection);
-        if(a.remote.api>=7)line(body,"歌词","优先读取本机歌词，缺失时查询 LRCLIB",this::openLyrics);
+        if(a.remote.api>=7)line(body,"歌词","优先使用 Roon 歌词，缺失时查找本机和 LRCLIB",this::openLyrics);
         if(a.remote.api>=5)line(body,"信号路径","查看音频规格与处理步骤",this::openSignal);
         line(body,screen.large()?"退出床头大按键":"床头大按键","放大切歌区域，收起随机和循环",()->{screen.large(!screen.large());close();});
         if(!a.remote.savedHost().isEmpty())line(body,"忘记电脑","移除此手机的配对并断开遥控",()->a.confirmForget());
@@ -191,20 +191,23 @@ final class Panels {
         dialog=null;
     }
     private void panel(String title){panel(title,false);}
-    private void panel(String title,boolean fixed){
+    private void panel(String title,boolean fixed){panel(title,fixed,fixed);}
+    private void panel(String title,boolean fixed,boolean allowSide){
         close();
         android.app.Dialog opened=new android.app.Dialog(a,android.R.style.Theme_Material_Dialog_NoActionBar);
         dialog=opened;
+        int width=a.getResources().getDisplayMetrics().widthPixels;
+        boolean aside=width>=a.dp(740)&&allowSide;
         int height=(int)(a.getResources().getDisplayMetrics().heightPixels*.85);
         LinearLayout sheet=new LinearLayout(a){
             @Override protected void onMeasure(int w,int h){
-                super.onMeasure(w,MeasureSpec.makeMeasureSpec(Math.min(height,MeasureSpec.getSize(h)),MeasureSpec.AT_MOST));
+                super.onMeasure(w,aside?h:MeasureSpec.makeMeasureSpec(Math.min(height,MeasureSpec.getSize(h)),MeasureSpec.AT_MOST));
             }
         };
         sheet.setOrientation(LinearLayout.VERTICAL);
-        android.graphics.drawable.GradientDrawable bg=a.surface(0xff1a1919);
-        float r=a.dp(26);
-        bg.setCornerRadii(new float[]{r,r,r,r,0,0,0,0});sheet.setBackground(bg);
+        android.graphics.drawable.GradientDrawable bg=a.surface(0xff0c1619);
+        float r=a.dp(18);
+        bg.setCornerRadii(aside?new float[]{r,r,0,0,0,0,r,r}:new float[]{r,r,r,r,0,0,0,0});sheet.setBackground(bg);
         sheet.setPadding(a.dp(22),a.dp(10),a.dp(22),a.dp(18));
         View handle=new View(a);handle.setBackground(a.surface(0x50ffffff));
         LinearLayout.LayoutParams grip=new LinearLayout.LayoutParams(a.dp(38),a.dp(4));grip.gravity=Gravity.CENTER_HORIZONTAL;
@@ -235,16 +238,18 @@ final class Panels {
                 }
             }
         };
-        head.setOnTouchListener(dismissDrag);handle.setOnTouchListener(dismissDrag);
+        if(aside)handle.setVisibility(View.GONE);
+        else{head.setOnTouchListener(dismissDrag);handle.setOnTouchListener(dismissDrag);}
         opened.setContentView(sheet);
         Window win=opened.getWindow();
         win.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(Color.TRANSPARENT));
-        win.setGravity(Gravity.BOTTOM);win.setDimAmount(.54f);
+        win.setGravity(aside?Gravity.END:Gravity.BOTTOM);win.setDimAmount(aside?.24f:.54f);
         win.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE|WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN);
-        win.setLayout(Math.min(a.dp(520),a.getResources().getDisplayMetrics().widthPixels),WindowManager.LayoutParams.WRAP_CONTENT);
+        if(aside)win.setLayout(Math.min(a.dp(480),width/2),WindowManager.LayoutParams.MATCH_PARENT);
+        else win.setLayout(Math.min(a.dp(520),width),WindowManager.LayoutParams.WRAP_CONTENT);
         opened.setCanceledOnTouchOutside(true);
         opened.setOnDismissListener(d->{if(dialog==opened){clearSheet();dialog=null;generation++;pendingSearch=null;busy=false;}});
-        win.setWindowAnimations(android.R.style.Animation_InputMethod);
+        if(!aside)win.setWindowAnimations(android.R.style.Animation_InputMethod);
         opened.show();
     }
     private LinearLayout row(LinearLayout parent){
@@ -297,7 +302,7 @@ final class Panels {
         return button;
     }
     private void highlight(Button b,boolean on){
-        b.setSelected(on);b.setTextColor(on?0xff231810:WHITE);
+        b.setSelected(on);b.setTextColor(on?0xff062028:WHITE);
         b.setBackground(a.press(on?ACCENT:0x13ffffff,24));
     }
     private static JSONObject data(Object... args){
@@ -460,11 +465,11 @@ final class Panels {
                     private final Paint ink=new Paint(Paint.ANTI_ALIAS_FLAG);
                     @Override protected void onDraw(Canvas c){
                         float x=a.dp(14),y=getHeight()/2f;
-                        ink.setStrokeWidth(a.dp(1));ink.setColor(0x55ffbe92);
+                        ink.setStrokeWidth(a.dp(1));ink.setColor(0x5580daee);
                         c.drawLine(x,first?y:0,x,last?y:getHeight(),ink);
-                        ink.setColor(0xff1a1919);c.drawCircle(x,y,a.dp(7),ink);
+                        ink.setColor(0xff0c1619);c.drawCircle(x,y,a.dp(7),ink);
                         ink.setColor(ACCENT);c.drawCircle(x,y,a.dp(4),ink);
-                        if(!last){ink.setColor(0xff1a1919);c.drawCircle(x,y,a.dp(2),ink);}
+                        if(!last){ink.setColor(0xff0c1619);c.drawCircle(x,y,a.dp(2),ink);}
                     }
                 };
                 stage.addView(node,new LinearLayout.LayoutParams(a.dp(38),-1));
@@ -479,7 +484,7 @@ final class Panels {
     }
     void openQueue(){
         previewEpoch++;
-        panel("播放队列");
+        panel("播放队列",false,true);
         queueView=new QueueView();
         refreshSheet=queueView::update;
         queueView.update();queueView.run();
@@ -543,7 +548,7 @@ final class Panels {
             boolean on=z.optBoolean("radio");
             radio.setChecked(on);radio.setEnabled(!busy);
             radio.setThumbTintList(android.content.res.ColorStateList.valueOf(on?ACCENT:MUTED));
-            radio.setTrackTintList(android.content.res.ColorStateList.valueOf(on?0xff85522d:0xff464a54));
+            radio.setTrackTintList(android.content.res.ColorStateList.valueOf(on?0xff347885:0xff464a54));
             if(!currentTrack.equals(z.optString("track"))){currentTrack=z.optString("track");render();}
         }
         void render(){
@@ -560,6 +565,7 @@ final class Panels {
                 boolean now=i==0&&title.equals(z.optString("title"))&&artist.equals(z.optString("artist"));
                 LinearLayout itemRow=row(rows);itemRow.setGravity(Gravity.CENTER_VERTICAL);
                 if(now){
+                    itemRow.setBackground(a.surface(0x2380daee));
                     Icon mark=new Icon(a,"mark","正在播放",19,()->{});
                     mark.color(ACCENT);mark.setClickable(false);itemRow.addView(mark,new LinearLayout.LayoutParams(a.dp(32),a.dp(48)));
                 }else{
@@ -589,7 +595,7 @@ final class Panels {
         run(b->b.collection(null),this::showCollection);
     }
     private void showCollection(JSONObject r){
-            panel("我的音乐");
+            panel("我的音乐",false,true);
             LinearLayout tabs=row(body);
             boolean record=r.optBoolean("record");
             LinearLayout options=row(body);
@@ -676,7 +682,7 @@ final class Panels {
             boolean root=!page.optBoolean("back")&&!page.optBoolean("actions");
             boolean indexed=root&&!category.equals("search");
             boolean continuous=indexed||page.optBoolean("more")||root;
-            panel(page.optBoolean("back")?page.optString("title","音乐资料库"):"音乐资料库",continuous);
+            panel(page.optBoolean("back")?page.optString("title","音乐资料库"):"音乐资料库",continuous,true);
             String rev=page.optString("revision");
             if(page.optBoolean("back"))dialog.setOnKeyListener((d,k,e)->{
                 if(k!=KeyEvent.KEYCODE_BACK)return false;

@@ -12,6 +12,7 @@ import { readSignal } from './signal.mjs';
 import { resolveLyrics } from './lyrics.mjs';
 import { Library } from './library.mjs';
 import { Devices } from './devices.mjs';
+import { RoonDisplay } from './display.mjs';
 import { Collection } from './collection.mjs';
 
 const root=dirname(fileURLToPath(import.meta.url));
@@ -23,6 +24,7 @@ if(emulator)mkdirSync(profile,{recursive:true});
 const devices=new Devices(profile);
 if(process.argv[2]==='--forget-devices'){devices.forget();console.log('Trusted devices cleared.');process.exit(0)}
 const remote=new Remote(directory);
+const display=new RoonDisplay(profile);
 let library,appLibrary,collection;
 function startLibrary(){
   if(!library||library.client.status==='offline'){
@@ -141,7 +143,12 @@ const server=createServer(async(req,res)=>{
   }
   if(req.method==='GET'&&req.url==='/state'){
     if(!paired&&(req.socket.remoteAddress!==bind||req.headers['x-bedside-transport']==='bluetooth')){paired=true;console.log('Mobile connected')}
-    return json(200,snapshot());
+    const state=snapshot();
+    if(state.status==='ready'&&state.zones.some(z=>z.track)){
+      display.watch(remote.port);
+      for(const z of state.zones)z.waveform=display.get(z);
+    }
+    return json(200,state);
   }
   if(req.method!=='POST'||!['/command','/library','/collection','/lyrics'].includes(req.url)||req.headers.origin!==base)return json(403);
   if(remote.status!=='ready')return json(503);
@@ -157,7 +164,7 @@ const server=createServer(async(req,res)=>{
       if(!track||z?.track!==track)return json(409);
       const {title,artist,album,length}=z;
       try{
-        const lyrics=await resolveLyrics({title,artist,album,length},input.online===true);
+        const lyrics=display.lyrics(z)??await resolveLyrics({title,artist,album,length},input.online===true);
         if(!remote.zones.some(item=>item.zone_id===id&&capabilities(item).track===track))return json(409);
         return json(200,{track,...lyrics});
       }catch{return json(502)}
@@ -243,6 +250,7 @@ for(;;){
     remote.socket?.close();
   }
   library?.client.socket?.close();library=undefined;appLibrary=undefined;collection=undefined;
+  display.close();
   remote.status='offline';remote.zones=[];timers.entries.clear();
   await sleep(4000);
 }

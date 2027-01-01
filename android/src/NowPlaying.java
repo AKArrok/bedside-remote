@@ -9,7 +9,7 @@ import android.widget.*;
 import org.json.JSONObject;
 
 final class NowPlaying extends LinearLayout {
-    private static final int WHITE=0xfffdf9f3,SOFT=0xffcbc5c0,ACCENT=0xffffbd89,INK=0xff221610;
+    private static final int WHITE=0xfff4fafb,SOFT=0xffa8bbc0,ACCENT=0xff80daee,INK=0xff062028;
     private final MainActivity a;
     private final Panels panel;
     final ImageView cover;
@@ -19,13 +19,15 @@ final class NowPlaying extends LinearLayout {
     private int direction=1;
     private long requestedAt;
     private android.animation.ValueAnimator textFade,lightFade;
-    private final TextView title,artist,left,right,output,sleepTime,upNext,nextTitle,info;
-    private final Icon exitLarge,prev,toggle,next,shuffle,loop,heart,night,timer,library,books,rewind,forward;
+    private final TextView title,artist,left,right,output,sleepTime,upNext,nextTitle;
+    private final Icon exitLarge,prev,toggle,next,shuffle,loop,heart,night,timer,more;
+    private final LinearLayout library,books,lyrics,queueButton;
     private final LinearLayout queue,content;
     private final Timeline seek;
     private String dragTrack,dragZone,track="",zone="";
     private boolean dragging,dim,large,remaining;
-    private int fog=0xff793b1f;
+    private int accent=ACCENT;
+    private int fog=0xff174352;
     private final boolean landscape;
     private int dp(int n){return a.dp(n);}
     private LinearLayout row(LinearLayout parent){
@@ -53,11 +55,31 @@ final class NowPlaying extends LinearLayout {
         glyph.setClickable(false);glyph.setFocusable(false);glyph.color(color);
         return glyph;
     }
-    private void shade(int gravity,int height,int opacity){
-        View shadow=new View(a);
-        shadow.setBackground(new GradientDrawable(gravity==Gravity.TOP?GradientDrawable.Orientation.TOP_BOTTOM:GradientDrawable.Orientation.BOTTOM_TOP,
-            new int[]{opacity<<24,0}));
-        jacket.addView(shadow,new FrameLayout.LayoutParams(-1,dp(height),gravity));
+    private LinearLayout shortcut(LinearLayout parent,String glyph,String label,Runnable action){
+        LinearLayout cell=a.column(parent);
+        cell.setLayoutParams(new LayoutParams(0,dp(58),1));
+        cell.setGravity(Gravity.CENTER);
+        cell.setBackground(a.press(0,12));
+        cell.setContentDescription(label);
+        cell.setOnClickListener(v->action.run());
+        Icon symbol=ornament(cell,glyph,21,WHITE);
+        symbol.getLayoutParams().height=dp(27);
+        TextView caption=text(cell,label,12,SOFT);
+        caption.setGravity(Gravity.CENTER);
+        caption.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
+        return cell;
+    }
+    private void shortcuts(){
+        PopupMenu menu=new PopupMenu(a,more,Gravity.END);
+        Menu items=menu.getMenu();
+        items.add(large?"退出床头大按键":"床头大按键").setOnMenuItemClickListener(i->{large(!large);return true;});
+        items.add("后退 10 秒").setEnabled(seek.isEnabled()&&seek.getProgress()>0)
+            .setOnMenuItemClickListener(i->{skip(-10);return true;});
+        items.add("前进 10 秒").setEnabled(seek.isEnabled()&&seek.getProgress()<seek.getMax())
+            .setOnMenuItemClickListener(i->{skip(10);return true;});
+        if(a.remote!=null&&a.remote.api>=5)items.add("信号路径").setOnMenuItemClickListener(i->{panel.openSignal();return true;});
+        items.add("播放详情与设置").setOnMenuItemClickListener(i->{panel.options();return true;});
+        menu.show();
     }
     NowPlaying(MainActivity activity,Panels owner,LinearLayout host){
         super(activity);a=activity;panel=owner;
@@ -72,7 +94,7 @@ final class NowPlaying extends LinearLayout {
         host.setGravity(Gravity.CENTER_HORIZONTAL);
         host.addView(this,new LayoutParams(w>dp(496)&&!landscape?dp(496):-1,-2,1));
         jacket=new FrameLayout(a);
-        GradientDrawable frame=a.surface(0xff161313);frame.setCornerRadius(dp(22));
+        GradientDrawable frame=a.surface(0xff0c1619);frame.setCornerRadius(dp(15));
         jacket.setBackground(frame);jacket.setClipToOutline(true);jacket.setElevation(dp(10));
         previousArt=new Sleeve(a,0);previousArt.setScaleType(ImageView.ScaleType.FIT_CENTER);
         previousArt.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
@@ -83,10 +105,9 @@ final class NowPlaying extends LinearLayout {
         cover.setOnLongClickListener(v->{panel.options();return true;});
         swipe();
         jacket.addView(cover,new FrameLayout.LayoutParams(-1,-1));
-        shade(Gravity.TOP,100,133);shade(Gravity.BOTTOM,174,234);
+        content=a.column(null);
         LinearLayout head=a.column(null);head.setOrientation(HORIZONTAL);head.setGravity(Gravity.CENTER_VERTICAL);
-        head.setPadding(dp(16),dp(9),dp(9),0);
-        jacket.addView(head,new FrameLayout.LayoutParams(-1,-2,Gravity.TOP));
+        (landscape?content:this).addView(head,new LayoutParams(-1,dp(52)));
         exitLarge=icon(head,"down","退出床头大按键",23,44,()->large(false));
         exitLarge.setBackground(a.press(0x31ffffff,24));
         LinearLayout target=row(head);target.setLayoutParams(new LayoutParams(0,dp(48),1));
@@ -96,15 +117,17 @@ final class NowPlaying extends LinearLayout {
         output=text(target,"",14,WHITE);output.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));
         output.setPadding(dp(7),0,dp(4),0);output.setMaxWidth(dp(145));
         output.setLayoutParams(new LayoutParams(-2,-2));ornament(target,"down",14,WHITE);
-        icon(head,"more","更多操作",25,48,panel::options);
+        timer=icon(head,"timer","睡眠定时",22,48,panel::sleep);
+        night=icon(head,"moon","夜间模式",21,48,()->{dim=!dim;mode("night",dim);appearance();});
+        more=icon(head,"more","更多操作",23,48,this::shortcuts);
         LinearLayout meta=a.column(null);meta.setOrientation(HORIZONTAL);meta.setGravity(Gravity.CENTER_VERTICAL);
-        meta.setPadding(dp(20),0,dp(13),dp(21));
-        jacket.addView(meta,new FrameLayout.LayoutParams(-1,-2,Gravity.BOTTOM));
+        meta.setPadding(dp(4),dp(12),0,dp(2));
+        content.addView(meta,new LayoutParams(-1,-2));
         copy=a.column(meta);copy.setLayoutParams(new LayoutParams(0,-2,1));
-        title=text(copy,"",w<dp(360)||landscape?26:33,WHITE);
+        title=text(copy,"",w<dp(360)||landscape?24:29,WHITE);
         title.setTypeface(Typeface.DEFAULT_BOLD);title.setLetterSpacing(-.038f);
         title.setSingleLine(false);title.setMaxLines(2);
-        artist=text(copy,"",16,0xffe2dad2);artist.setPadding(0,dp(5),0,0);
+        artist=text(copy,"",16,0xffdae6ea);artist.setPadding(0,dp(5),0,0);
         copy.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
         heart=icon(meta,"heart","收藏当前歌曲",25,48,panel::favorite);
         heart.setOnLongClickListener(v->{panel.openCollection();return true;});
@@ -112,28 +135,10 @@ final class NowPlaying extends LinearLayout {
         LayoutParams sleeve=new LayoutParams(w-side*2,w-side*2);
         if(landscape)sleeve.rightMargin=dp(18);
         addView(jacket,sleeve);
-        content=a.column(null);
         addView(content,landscape?new LayoutParams(0,-2,1):new LayoutParams(-1,-2,1));
-        gap(content,landscape?0:13,.8f);
-        LinearLayout tools=row(content);tools.setGravity(Gravity.CENTER);
-        timer=icon(tools,"timer","睡眠定时",22,48,panel::sleep);
-        night=icon(tools,"moon","夜间模式",21,48,()->{dim=!dim;mode("night",dim);appearance();});
-        LinearLayout middle=row(tools);middle.setGravity(Gravity.CENTER);
-        middle.setLayoutParams(new LayoutParams(0,dp(48),1));
-        middle.setOnClickListener(v->panel.openSignal());
-        middle.setContentDescription("查看信号路径");
-        ornament(middle,"mark",16,ACCENT);
-        info=text(middle,"信号路径",13,ACCENT);info.setPadding(dp(7),0,0,0);
-        info.setLayoutParams(new LayoutParams(-2,-2));
-        info.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));
-        shuffle=icon(tools,"shuffle","随机播放",22,48,()->panel.command("shuffle",!panel.current().optBoolean("shuffle"),null));
-        loop=icon(tools,"loop","列表循环",23,48,()->{
-            String mode=panel.current().optString("loop");
-            panel.command("loop","disabled".equals(mode)?"loop":"loop".equals(mode)?"loop_one":"disabled",null);
-        });
-        gap(content,landscape?0:8,.42f);
+        gap(content,landscape?0:6,.4f);
         seek=new Timeline(a);
-        content.addView(seek,new LayoutParams(-1,dp(56)));
+        content.addView(seek,new LayoutParams(-1,dp(48)));
         LinearLayout times=row(content);
         times.setPadding(dp(5),0,dp(5),0);
         left=text(times,"",13,SOFT);left.setLayoutParams(new LayoutParams(0,-2,1));
@@ -150,27 +155,32 @@ final class NowPlaying extends LinearLayout {
         scrub();
         gap(content,landscape?1:6,.5f);
         LinearLayout transport=row(content);transport.setGravity(Gravity.CENTER);
-        rewind=icon(transport,"rewind","后退 10 秒",25,48,()->skip(-10));
+        shuffle=icon(transport,"shuffle","随机播放",22,48,()->panel.command("shuffle",!panel.current().optBoolean("shuffle"),null));
         prev=icon(transport,"back","上一首",36,64,()->control("previous"));
         toggle=icon(transport,"play","播放",38,76,()->control(a.remote.allowed("pause")?"pause":"play"));
         toggle.color(INK);
         next=icon(transport,"forward","下一首",36,64,()->control("next"));
-        forward=icon(transport,"advance","前进 10 秒",25,48,()->skip(10));
-        layoutKeys();
-        gap(content,landscape?6:16,1.1f);
-        LinearLayout foot=row(content);foot.setPadding(dp(10),dp(8),dp(6),dp(8));
-        GradientDrawable dock=a.surface(0x13ffffff);dock.setCornerRadius(dp(23));dock.setStroke(1,0x22ffffff);foot.setBackground(dock);
-        queue=row(foot);queue.setLayoutParams(new LayoutParams(0,dp(48),1));
+        loop=icon(transport,"loop","列表循环",23,48,()->{
+            String mode=panel.current().optString("loop");
+            panel.command("loop","disabled".equals(mode)?"loop":"loop".equals(mode)?"loop_one":"disabled",null);
+        });
+        gap(content,landscape?3:12,1);
+        queue=row(content);queue.setGravity(Gravity.CENTER_VERTICAL);
+        queue.setLayoutParams(new LayoutParams(-1,dp(44)));
         queue.setOnClickListener(v->panel.openQueue());
-        ornament(queue,"queue",23,ACCENT).setPadding(dp(4),0,0,0);
-        LinearLayout summary=a.column(queue);summary.setLayoutParams(new LayoutParams(0,-2,1));
-        summary.setPadding(dp(12),0,dp(5),0);
-        upNext=text(summary,"播放队列",12,SOFT);
-        nextTitle=text(summary,"",15,WHITE);nextTitle.setPadding(0,dp(3),0,0);
-        nextTitle.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));
-        icon(foot,"lyrics","歌词",22,48,panel::openLyrics);
-        library=icon(foot,"search","搜索曲库",22,49,()->panel.openLibrary(""));
-        books=icon(foot,"books","我的音乐",22,49,panel::openCollection);
+        queue.setBackground(a.press(0x1080daee,12));
+        queue.setPadding(dp(12),0,dp(12),0);
+        upNext=text(queue,"播放队列",13,ACCENT);
+        nextTitle=text(queue,"",14,WHITE);
+        nextTitle.setLayoutParams(new LayoutParams(0,-2,1));
+        nextTitle.setPadding(dp(12),0,dp(6),0);
+        ornament(queue,"down",16,SOFT);
+        LinearLayout foot=row(content);
+        foot.setPadding(0,dp(6),0,0);
+        library=shortcut(foot,"search","搜索",()->panel.openLibrary(""));
+        books=shortcut(foot,"books","我的音乐",panel::openCollection);
+        lyrics=shortcut(foot,"lyrics","歌词",panel::openLyrics);
+        queueButton=shortcut(foot,"queue","队列",panel::openQueue);
         artwork(null);
     }
     private void control(String op){
@@ -203,13 +213,13 @@ final class NowPlaying extends LinearLayout {
     void fit(int width,int height){
         if(width<=0||height<=0)return;
         int available=Math.min(width,dp(496))-getPaddingLeft()-getPaddingRight();
-        int reserved=dp(329)+(large?dp(22):0)+Math.max(0,left.getLineHeight()-dp(18));
-        int edge=landscape?Math.min((int)(width*.41f),height-dp(32)):Math.min(available,height-reserved);
+        int reserved=dp(426)+(large?dp(22):0)+Math.max(0,left.getLineHeight()-dp(18));
+        int edge=landscape?Math.min(Math.min((int)(width*.41f),width-dp(350)),height-dp(32)):Math.min(available,height-reserved);
         LayoutParams lp=(LayoutParams)jacket.getLayoutParams();
-        lp.width=lp.height=Math.max(dp(192),edge);
-        int lines=edge<dp(245)?1:2;
+        lp.width=lp.height=Math.max(dp(146),edge);
+        int lines=landscape||edge<dp(245)?1:2;
         if(title.getMaxLines()!=lines)title.setMaxLines(lines);
-        int max=Math.max(dp(55),edge-dp(134)-(large?dp(44):0));
+        int max=Math.max(dp(55),(landscape?width-lp.width-dp(54):available)-dp(202)-(large?dp(44):0));
         if(output.getMaxWidth()!=max)output.setMaxWidth(max);
     }
     boolean large(){return large;}
@@ -219,14 +229,14 @@ final class NowPlaying extends LinearLayout {
         int height=landscape?62:large?100:78;
         boolean compact=getResources().getDisplayMetrics().widthPixels<dp(360);
         if(compact&&!large)height=66;
-        for(Icon x:new Icon[]{rewind,forward,shuffle,loop})x.setVisibility(large?GONE:VISIBLE);
+        for(Icon x:new Icon[]{shuffle,loop})x.setVisibility(large?GONE:VISIBLE);
         for(Icon x:new Icon[]{prev,next,toggle}){
             boolean center=x==toggle;
             LayoutParams p=(center&&!large)?new LayoutParams(dp(height),dp(height)):new LayoutParams(0,dp(height),1);
             if(large){p.leftMargin=dp(3);p.rightMargin=dp(3);}
             x.setLayoutParams(p);
             x.size(large?48:center?38:compact?30:35);
-            x.setBackground(a.press(center?WHITE:large?0x20ffffff:0,large?26:50));
+            x.setBackground(a.press(center?accent:large?0x20ffffff:0,large?26:50));
         }
     }
     private void appearance(){
@@ -235,7 +245,7 @@ final class NowPlaying extends LinearLayout {
         a.getWindow().setAttributes(p);
         if(lightFade!=null)lightFade.cancel();
         a.atmosphere(fog,dim);cover.setAlpha(dim?.43f:1f);
-        night.setBackground(a.press(dim?0x26ffc895:0,24));
+        night.setBackground(a.press(dim?0x2680daee:0,24));
         night.color(dim?ACCENT:WHITE);night.setSelected(dim);
         night.setContentDescription(dim?"退出夜间模式":"夜间模式");
     }
@@ -245,7 +255,7 @@ final class NowPlaying extends LinearLayout {
         previousArt.animate().cancel();cover.animate().cancel();
         previousArt.setImageDrawable(mix?cover.getDrawable():null);
         cover.setImageBitmap(image==null?a.mural():image);
-        fog=0xff693416;
+        fog=0xff174352;
         if(image!=null){
             int r=0,g=0,b=0,weight=0;
             for(int y=1;y<20;y+=2)for(int x=1;x<20;x+=2){
@@ -256,6 +266,14 @@ final class NowPlaying extends LinearLayout {
             }
             fog=Color.rgb(18+r/weight/2,20+g/weight/2,26+b/weight/2);
         }
+        accent=ACCENT;
+        if(image!=null){
+            float[] hsv=new float[3];
+            Color.colorToHSV(fog,hsv);
+            if(hsv[1]>.16f)accent=Color.HSVToColor(new float[]{hsv[0],.38f,.98f});
+        }
+        layoutKeys();
+        seek.invalidate();
         if(!mix){appearance();return;}
         float opacity=dim?.43f:1f;
         previousArt.setAlpha(opacity);
@@ -285,7 +303,7 @@ final class NowPlaying extends LinearLayout {
         int x=copy.getLeft()+((View)copy.getParent()).getLeft();
         int y=copy.getTop()+((View)copy.getParent()).getTop();
         old.setBounds(x,y,x+text.getWidth(),y+text.getHeight());
-        jacket.getOverlay().add(old);
+        content.getOverlay().add(old);
         final int distance=direction*dp(32);
         textFade=android.animation.ValueAnimator.ofFloat(0,1);
         textFade.setDuration(360);
@@ -298,7 +316,7 @@ final class NowPlaying extends LinearLayout {
         });
         textFade.addListener(new android.animation.AnimatorListenerAdapter(){
             public void onAnimationEnd(android.animation.Animator animation){
-                jacket.getOverlay().remove(old);copy.setTranslationX(0);copy.setAlpha(1f);
+                content.getOverlay().remove(old);copy.setTranslationX(0);copy.setAlpha(1f);
             }
         });
         textFade.start();
@@ -356,7 +374,7 @@ final class NowPlaying extends LinearLayout {
         });
     }
     void update(JSONObject z){
-        if(z==null){zone="";track="";dragging=false;return;}
+        if(z==null){zone="";track="";dragging=false;seek.waveform("");return;}
         RemoteService service=a.remote;
         int api=service.api;
         if(!track.isEmpty()&&!track.equals(z.optString("track"))&&!z.optString("track").isEmpty()){
@@ -378,10 +396,10 @@ final class NowPlaying extends LinearLayout {
         if(dragging&&(!seekable||!zone.equals(dragZone)||!track.equals(dragTrack))){
             dragTrack=null;dragging=false;
         }
+        seek.waveform(seekable?z.optString("waveform",""):"");
         seek.setEnabled(seekable);
-        rewind.setEnabled(seekable&&pos>0);forward.setEnabled(seekable&&pos<length-1);
-        ((View)info.getParent()).setEnabled(api>=5);
-        ((View)info.getParent()).setAlpha(api>=5?1:.38f);
+        lyrics.setEnabled(api>=7&&!track.isEmpty());
+        queueButton.setEnabled(api>=3);
         boolean pause=service.allowed("pause");
         toggle.kind(pause?"pause":"play",pause?"暂停":"播放");
         toggle.setEnabled(pause||service.allowed("play"));
@@ -402,30 +420,69 @@ final class NowPlaying extends LinearLayout {
         boolean saved=z.optBoolean("favorite");
         heart.kind(saved?"like":"heart",saved?"取消收藏":"收藏当前歌曲");heart.color(saved?ACCENT:WHITE);
         books.setEnabled(api>=6&&!z.isNull("favorite"));
+        for(View item:new View[]{library,books,lyrics,queueButton})item.setAlpha(item.isEnabled()?1f:.36f);
     }
-    private static final class Timeline extends SeekBar {
+    private final class Timeline extends SeekBar {
         private final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);
         private final float unit;
+        private String encoded="";
+        private final float[] peaks=new float[80];
+        void waveform(String value){
+            if(encoded.equals(value))return;
+            encoded=value.matches("[0-9a-f]{320}")?value:"";
+            if(!encoded.isEmpty()){
+                // Match the paired samples and contrast curve used by the web player.
+                float ceiling=96;
+                for(int i=0;i<peaks.length;i++){
+                    int pair=Integer.parseInt(encoded.substring(4*i,4*i+4),16);
+                    int a=pair>>8,b=pair&255;
+                    ceiling=Math.max(ceiling,Math.max(a,b));
+                    peaks[i]=(a+b)*.5f;
+                }
+                for(int i=0;i<peaks.length;i++){
+                    float level=peaks[i]/ceiling;
+                    peaks[i]=16*level*level*level;
+                }
+            }
+            invalidate();
+        }
         Timeline(MainActivity a){
             super(a);unit=getResources().getDisplayMetrics().density;
-            setPadding(a.dp(6),0,a.dp(6),0);setContentDescription("播放进度");
+            setPadding(a.dp(9),0,a.dp(9),0);setContentDescription("播放进度");
             setThumb(null);setProgressDrawable(new ColorDrawable(Color.TRANSPARENT));setBackground(null);
         }
         @Override protected synchronized void onDraw(Canvas c){
             float inset=getPaddingLeft(),width=getWidth()-inset*2,y=getHeight()/2f;
             float fraction=getProgress()/(float)Math.max(1,getMax());
-            int count=Math.max(12,Math.round(width/(unit*4)));
-            p.setStrokeCap(Paint.Cap.ROUND);p.setStrokeWidth(unit*1.45f);
-            for(int i=0;i<=count;i++){
-                float x=inset+width*i/count;
-                float size=unit*(i%10==0?15:i%5==0?10:6);
-                p.setColor(i<=count*fraction?ACCENT:0x48ffffff);
-                c.drawLine(x,y-size,x,y+size,p);
+
+            float x=inset+width*fraction;
+            p.setStrokeCap(Paint.Cap.ROUND);
+            if(!encoded.isEmpty()&&width>0){
+                float step=width/peaks.length;
+                p.setStrokeWidth(Math.min(step*.61f,unit*3.5f));
+                for(int i=0;i<peaks.length;i++){
+                    float center=inset+(i+.5f)*step;
+                    float h=unit*Math.max(.01f,peaks[i]);
+                    p.setColor(center<x?accent:0x7d9bb5c4);
+                    c.drawLine(center,y-h,center,y+h,p);
+                }
+                float half=unit*(isPressed()?18:15.5f);
+                p.setColor(0xff081318);
+                p.setStrokeWidth(unit*7);
+                c.drawLine(x,y-half,x,y+half,p);
+                p.setColor(WHITE);
+                p.setStrokeWidth(unit*3);
+                c.drawLine(x,y-half,x,y+half,p);
+                return;
             }
+            p.setStrokeWidth(unit*(isPressed()?6:4));
+            p.setColor(0x32ffffff);
+            c.drawLine(inset,y,inset+width,y,p);
             if(isEnabled()){
-                float x=inset+width*fraction;
-                p.setColor(WHITE);p.setStrokeWidth(unit*(isPressed()?4:2.6f));
-                c.drawLine(x,y-unit*21,x,y+unit*21,p);
+                p.setColor(accent);
+                c.drawLine(inset,y,x,y,p);
+                p.setColor(WHITE);
+                c.drawCircle(x,y,unit*(isPressed()?8:5),p);
             }
         }
     }

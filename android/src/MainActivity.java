@@ -11,7 +11,7 @@ import android.widget.*;
 import org.json.JSONObject;
 
 public final class MainActivity extends Activity {
-    private static final int ACCENT=0xffffc292, INK=0xff231910, WHITE=0xfff3f5f7, MUTED=0xffc9c3bd;
+    private static final int ACCENT=0xff80daee, INK=0xff062028, WHITE=0xfff3f5f7, MUTED=0xffa8bbc0;
     RemoteService remote;
     private Panels panels;
     private LinearLayout root,form,player,choices,entry;
@@ -63,7 +63,7 @@ public final class MainActivity extends Activity {
         // Keep the brightest pool of colour behind the sleeve, away from the controls.
         Bitmap light=Bitmap.createBitmap(64,120,Bitmap.Config.ARGB_8888);
         Canvas canvas=new Canvas(light);
-        canvas.drawColor(0xff101011);
+        canvas.drawColor(0xff060c0e);
         Paint p=new Paint();
         p.setShader(new RadialGradient(49,28,69,new int[]{tint,tint&0xabffffff,tint&0x00ffffff},
             new float[]{0,.35f,1},Shader.TileMode.CLAMP));
@@ -97,7 +97,7 @@ public final class MainActivity extends Activity {
         super.onCreate(state);
         setTheme(android.R.style.Theme_Material_NoActionBar);
         getWindow().setStatusBarColor(Color.TRANSPARENT);
-        getWindow().setNavigationBarColor(0xff101011);
+        getWindow().setNavigationBarColor(0xff060c0e);
         if(Build.VERSION.SDK_INT>=30)getWindow().setDecorFitsSystemWindows(false);
         scroll=new ScrollView(this){
             @Override protected void onMeasure(int width,int height){
@@ -106,7 +106,7 @@ public final class MainActivity extends Activity {
                 super.onMeasure(width,height);
             }
         };
-        atmosphere(0xff693416,false);
+        atmosphere(0xff174352,false);
         scroll.setFillViewport(true);scroll.setVerticalScrollBarEnabled(false);
         scroll.setOnApplyWindowInsetsListener((v,insets)->{
             v.setPadding(insets.getSystemWindowInsetLeft(),insets.getSystemWindowInsetTop(),

@@ -505,7 +505,8 @@ final class Panels {
                 String payload=data("id",id,"action","radio","value",!old).toString();
                 Panels.this.run(b->b.command(payload),r->a.remote.reload());
             });
-            body.addView(radio,new LayoutParams(-1,a.dp(48)));
+            radio.setShowText(false);radio.setSwitchPadding(a.dp(12));radio.setMinHeight(a.dp(48));
+            body.addView(radio,new LayoutParams(-1,-2));
             filter=field("在队列中搜索",false);
             LayoutParams lp=new LayoutParams(-1,a.dp(50));
             lp.topMargin=a.dp(10);
@@ -551,6 +552,11 @@ final class Panels {
             radio.setTrackTintList(android.content.res.ColorStateList.valueOf(on?0xff347885:0xff464a54));
             if(!currentTrack.equals(z.optString("track"))){currentTrack=z.optString("track");render();}
         }
+        TextView singleLine(LinearLayout parent,String text,int size,int color){
+            TextView label=a.label(parent,text,size,color);
+            label.setPadding(0,0,0,0);label.setSingleLine();label.setEllipsize(TextUtils.TruncateAt.END);
+            return label;
+        }
         void render(){
             rows.removeAllViews();
             if(items==null){a.label(rows,message,16,MUTED);return;}
@@ -563,20 +569,28 @@ final class Panels {
                 if(!(title+" "+artist).toLowerCase(Locale.ROOT).contains(q))continue;
                 long key=item.optLong("id");
                 boolean now=i==0&&title.equals(z.optString("title"))&&artist.equals(z.optString("artist"));
-                LinearLayout itemRow=row(rows);itemRow.setGravity(Gravity.CENTER_VERTICAL);
+                LinearLayout itemRow=row(rows);
+                itemRow.setGravity(Gravity.CENTER_VERTICAL);itemRow.setBaselineAligned(false);
+                itemRow.setPadding(a.dp(4),a.dp(10),a.dp(10),a.dp(10));
+                itemRow.setMinimumHeight(a.dp(64));
+                ((LayoutParams)itemRow.getLayoutParams()).topMargin=a.dp(6);
                 if(now){
                     itemRow.setBackground(a.surface(0x2380daee));
                     Icon mark=new Icon(a,"mark","正在播放",19,()->{});
-                    mark.color(ACCENT);mark.setClickable(false);itemRow.addView(mark,new LayoutParams(a.dp(32),a.dp(48)));
+                    mark.color(ACCENT);mark.setClickable(false);itemRow.addView(mark,a.dp(32),a.dp(32));
                 }else{
-                    TextView num=a.label(itemRow,String.valueOf(i+1),14,MUTED);
-                    num.setWidth(a.dp(32));
+                    TextView num=singleLine(itemRow,String.valueOf(i+1),14,MUTED);
+                    num.setMinWidth(a.dp(32));num.setGravity(Gravity.CENTER);
+                    itemRow.setBackground(a.press(Color.TRANSPARENT,14));
+                    itemRow.setOnClickListener(v->command("playFrom",key,null));
                 }
-                Button button=line(itemRow,title,artist,()->command("playFrom",key,null));
-                TextView duration=a.label(itemRow,time(item.optInt("length",-1)),14,now?ACCENT:MUTED);
-                duration.setMinWidth(a.dp(40));duration.setGravity(Gravity.END);
-                if(now){button.setTextColor(ACCENT);button.setEnabled(false);}
-                else itemRow.setOnClickListener(v->button.performClick());
+                LinearLayout info=a.column(null);
+                itemRow.addView(info,new LayoutParams(0,-2,1));
+                info.setPadding(a.dp(6),0,a.dp(12),0);
+                singleLine(info,title,16,now?ACCENT:WHITE).setTypeface(Typeface.DEFAULT_BOLD);
+                if(!artist.isEmpty())singleLine(info,artist,14,MUTED).setPadding(0,a.dp(3),0,0);
+                TextView duration=singleLine(itemRow,time(item.optInt("length",-1)),14,now?ACCENT:MUTED);
+                duration.setGravity(Gravity.END);duration.setMinWidth(a.dp(40));
             }
             if(rows.getChildCount()==0)a.label(rows,items.length()==0?"播放队列为空":"没有匹配的曲目",16,MUTED);
         }

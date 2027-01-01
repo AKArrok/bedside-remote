@@ -75,7 +75,8 @@ function snapshot(){
     actions:actions.filter(a=>z['is_'+a+'_allowed']),
     ...capabilities(z),sleep:timers.remaining(z),sleepTracks:timers.count(z),canCount:canCount(z)
   }));
-  return {status:remote.status,version:remote.version,zones,durations,maxMinutes,maxTracks,api:7,
+  return {status:remote.status,version:remote.version,zones,
+    sampleAgeMs:remote.zonesAt==null?0:Math.round(performance.now()-remote.zonesAt),durations,maxMinutes,maxTracks,api:7,
     library:library?.client.status||'idle'};
 }
 let busy=false, last=0, lastTimer=0;

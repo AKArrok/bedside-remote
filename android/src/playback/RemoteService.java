@@ -25,6 +25,7 @@ public final class RemoteService extends Service {
     private NotificationManager notifications;
     private volatile Bridge bridge;
     private boolean busy;
+    long sampledAt;
     private long received, lastCommand=-1000;
     private int failures;
     private String noticeKey="";
@@ -161,14 +162,18 @@ public final class RemoteService extends Service {
                     if(SystemClock.elapsedRealtime()-start>1500||!valid(seq,id,client))throw new Bridge.Failure(408);
                     client.command(new JSONObject().put("id",id).put("action",op).toString());
                 }
+                long sent=SystemClock.elapsedRealtime();
                 JSONObject state=new JSONObject(client.state());
+                long arrival=SystemClock.elapsedRealtime();
+                long age=Math.max(0,Math.min(6500,state.optLong("sampleAgeMs",600)));
                 main.post(()->{
                     if(seq!=sequence||bridge!=client)return;
                     busy=false;commanding=false;failures=0;
                     if(trusted)trustedSession=true;
                     if(trusted)saved().edit().putString("target",target).putBoolean("auto",true).apply();
                     else if(pin!=null&&save)android.widget.Toast.makeText(this,"本次已连接，电脑未保存配对",android.widget.Toast.LENGTH_LONG).show();
-                    received=SystemClock.elapsedRealtime();
+                    received=arrival;
+                    sampledAt=arrival-age-Math.min(500,(arrival-sent)/2);
                     api=state.optInt("api");
                     version=state.optString("version");
                     maxMinutes=Math.min(720,state.optInt("maxMinutes",720));

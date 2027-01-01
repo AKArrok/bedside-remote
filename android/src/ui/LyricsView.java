@@ -71,7 +71,7 @@ final class LyricsView {
         long value=z.isNull("position")?-1:Math.round(z.optDouble("position",-1)*1000);
         boolean now="playing".equals(z.optString("state"));
         if(position!=value||playing!=now||!track.equals(identity)){
-            position=value;observed=SystemClock.elapsedRealtime();playing=now;
+            position=value;observed=a.remote.sampledAt;playing=now;
         }
         if(track.equals(identity)&&version>0){followCurrent(false);return;}
         int seq=++version;identity=track;
@@ -100,7 +100,7 @@ final class LyricsView {
                     status.setText(("roon".equals(source)?"Roon":"lrc".equals(source)?"本地 LRC":"tags".equals(source)?"内嵌歌词":"LRCLIB")
                         +(synced?"   ·   逐行同步":"   ·   纯文本"));
                     adapter.notifyDataSetChanged();list.post(()->followCurrent(true));
-                    main.removeCallbacks(clock);main.postDelayed(clock,220);
+                    main.removeCallbacks(clock);main.postDelayed(clock,100);
                 });
             }catch(Exception e){
                 main.post(()->{if(!closed&&seq==version){
@@ -114,12 +114,12 @@ final class LyricsView {
         public void run(){
             if(closed||!synced)return;
             if(playing&&a.remote!=null&&a.remote.fresh())followCurrent(false);
-            main.postDelayed(this,220);
+            main.postDelayed(this,100);
         }
     };
     private void followCurrent(boolean jump){
         if(closed||!synced||position<0)return;
-        long ms=position+(playing?Math.min(1800,SystemClock.elapsedRealtime()-observed):0);
+        long ms=LyricClock.at(position,playing,observed,SystemClock.elapsedRealtime());
         int index=-1;
         for(int i=0;i<rows.length()&&rows.optJSONObject(i).optLong("at")<=ms;i++)index=i;
         if(index==selected&&!jump)return;
@@ -128,7 +128,7 @@ final class LyricsView {
             follow.setVisibility(View.GONE);
             int y=list.getHeight()/4;
             if(jump)list.setSelectionFromTop(Math.max(0,index),y);
-            else if(index>=0)list.smoothScrollToPositionFromTop(index,y,320);
+            else if(index>=0)list.smoothScrollToPositionFromTop(index,y,180);
         }
         for(int i=0;i<list.getChildCount();i++){
             TextView line=(TextView)list.getChildAt(i);

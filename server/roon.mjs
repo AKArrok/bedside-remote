@@ -143,6 +143,7 @@ export class Remote {
     const r=await this.request(transport+'get_zones');
     if(r.name!=='Success'||!Array.isArray(r.body.zones)) throw Error('zones: '+r.name);
     this.zones=r.body.zones;
+    this.zonesAt=performance.now();
   }
   zone(id) {
     const zone=this.zones.find(z=>z.zone_id===id);
